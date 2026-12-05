@@ -1,0 +1,474 @@
+// main.js — the charter itself: title, flight, docking, the clock, and the
+// win. Everything else is a module with one job; this file conducts them.
+
+import { WORLD } from './config.js';
+import { generateSector, nearestOf, compassWord } from './sector.js';
+import { createShip, stepShip, shipSpeed } from './ship.js';
+import { createInput, consumePresses } from './input.js';
+import { createScanner, fireScan, stepScanner } from './scanner.js';
+import { createSurvey, stepSurvey, surveyCandidate, anomalyCandidate, resolveAnomaly, seededRng } from './survey.js';
+import { stationCandidate, dockCatalogue, canBuy, buyUpgrade, upgradeLevel } from './station.js';
+import { createWeather, stepWeather, applyHazards } from './hazards.js';
+import { createParticles, spawnExhaust, spawnBurst, spawnSurveySparks, stepParticles } from './particles.js';
+import { createCamera, updateCamera, buildStarfield, drawScene } from './render.js';
+import { grabHud, updateHud, setObjective, logEntry, showPrompt, showToast, drawMinimap, formatClock } from './hud.js';
+import { createAudio } from './audio.js';
+
+const canvas = document.getElementById('world');
+const ctx = canvas.getContext('2d');
+const minimapCtx = document.getElementById('minimap').getContext('2d');
+const hud = grabHud();
+const input = createInput(canvas);
+const audio = createAudio();
+
+const params = new URLSearchParams(location.search);
+const shotMode = params.get('shot');
+const startSeed = Number(params.get('seed')) || 7;
+
+let game = null;
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function newGame(seed) {
+  const sector = generateSector(seed);
+  const ship = createShip(sector.home);
+  game = {
+    seed,
+    sector,
+    ship,
+    scanner: createScanner(),
+    survey: createSurvey(),
+    weather: createWeather(),
+    particles: createParticles(),
+    cam: createCamera(),
+    stars: buildStarfield(seed),
+    rng: seededRng(seed, 99),
+    state: 'title',
+    time: 0,
+    timeLeft: WORLD.charterSeconds,
+    data: 0,
+    salvage: 0,
+    isotopes: 0,
+    charted: 0,
+    marker: null,
+    dockedAt: null,
+    inRadiation: false,
+    surveyTickAt: 0,
+    beaconAnnounced: false,
+    lowFuelWarned: false,
+  };
+  game.cam.x = ship.x - canvas.width / 2;
+  game.cam.y = ship.y - canvas.height / 2;
+  hud.log.innerHTML = '';
+  logEntry(hud, 'Charter signed. Eight minutes, twelve worlds, one beacon. <b>Scan first</b> — the dark is full of shortcuts.', '', '8:00');
+  setObjective(hud, 'Chart 12 worlds, then reach the Heart Beacon in the far rim. Press SPACE to scan.');
+  updateHud(hud, game);
+  return game;
+}
+
+function clockText() { return formatClock(game.timeLeft); }
+
+function startCharter() {
+  game.state = 'playing';
+  document.getElementById('overlay-title').classList.add('hidden');
+  audio.unlock();
+  const first = fireScan(game.scanner, game.ship, game.sector);
+  audio.scan();
+  if (first && first.length) {
+    logEntry(hud, 'Opening scan resolves <b>' + first.length + ' contacts</b>. The nearest worlds are marked on your chart.', 'good', clockText());
+  }
+}
+
+function endCharter(won, headline, lede) {
+  game.state = 'ended';
+  audio.thrust(false);
+  if (won) audio.win(); else audio.lose();
+  const score = game.data + game.isotopes * 40 + game.charted * 25 + (won ? Math.round(game.timeLeft) * 2 : 0);
+  document.getElementById('end-kicker').textContent = won ? 'CHARTER COMPLETE' : 'CHARTER ENDED';
+  document.getElementById('end-title').textContent = headline;
+  document.getElementById('end-lede').textContent = lede;
+  document.getElementById('end-stats').innerHTML =
+    stat(game.charted + '/12', 'WORLDS CHARTED') +
+    stat(game.data, 'DATA CORES') +
+    stat(game.isotopes, 'ISOTOPES') +
+    stat(score, 'CHARTER SCORE');
+  document.getElementById('overlay-end').classList.remove('hidden');
+  logEntry(hud, '<b>' + headline + '</b> Final score ' + score + '.', won ? 'good' : 'warn', clockText());
+}
+
+function stat(v, k) { return '<div class="stat"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>'; }
+
+function applyDiscovery(d) {
+  game.data += d.data;
+  game.salvage += d.salvage;
+  game.isotopes += d.isotopes;
+  game.charted += 1;
+  audio.discovery();
+  spawnBurst(game.particles, d.planet.x, d.planet.y, d.planet.hue, 42);
+  const gains = ['+' + d.data + ' data'];
+  if (d.salvage) gains.push('+' + d.salvage + ' salvage');
+  if (d.isotopes) gains.push('+' + d.isotopes + ' isotope');
+  showToast(hud, 'WORLD CHARTED · ' + game.charted + ' OF 12', d.title, d.body + ' ' + gains.join(' · ') + '.');
+  logEntry(hud, '<b>' + d.title + '</b> charted (' + gains.join(', ') + '). ' + d.secretText, 'good', clockText());
+  refreshObjective();
+}
+
+function refreshObjective() {
+  if (game.charted >= WORLD.chartGoal) {
+    if (!game.beaconAnnounced) {
+      game.beaconAnnounced = true;
+      game.sector.beacon.known = true;
+      showToast(hud, 'THE BEACON WAKES', 'Twelve worlds charted', 'The Heart Beacon answers at last. Fly to it before the charter clock dies — it is marked on your chart.');
+      logEntry(hud, '<b>The Heart Beacon answers.</b> Twelve worlds charted; the beacon is marked. Come home.', 'good', clockText());
+      audio.reveal();
+    }
+    setObjective(hud, 'Reach the Heart Beacon — ' + Math.round(Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y)) + ' away. Watch your fuel.');
+  } else {
+    setObjective(hud, 'Chart ' + (WORLD.chartGoal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.');
+  }
+}
+
+function describeReveal(revealed) {
+  if (!revealed || !revealed.length) {
+    logEntry(hud, 'Scan returns static. Nothing new in range — fly on and ping again.', '', clockText());
+    return;
+  }
+  audio.reveal();
+  const parts = revealed.map((r) => {
+    if (r.kind === 'planet') return '<b>' + r.item.name + '</b>' + (r.item.hint === 'rich' ? ' (rich)' : r.item.hint === 'danger' ? ' (dangerous)' : '');
+    if (r.kind === 'station') return '<b>' + r.item.name + '</b> (station)';
+    if (r.kind === 'beacon') return '<b>the Heart Beacon</b>';
+    return '<b>an anomaly</b>';
+  });
+  logEntry(hud, 'Scan resolves ' + parts.join(', ') + '.', '', clockText());
+}
+
+function openDock(station) {
+  game.state = 'docked';
+  game.dockedAt = station;
+  audio.dock();
+  audio.thrust(false);
+  document.getElementById('dock-kicker').textContent = 'DOCKED · SALVAGE ' + game.salvage;
+  document.getElementById('dock-title').textContent = station.name;
+  document.getElementById('dock-lede').textContent = 'The dockmaster waves you in. Salvage spends well here — range and shielding turn rim runs into routine.';
+  renderDockItems();
+  document.getElementById('overlay-dock').classList.remove('hidden');
+}
+
+function renderDockItems() {
+  const box = document.getElementById('dock-items');
+  box.innerHTML = '';
+  for (const def of dockCatalogue()) {
+    const lvl = def.max < 99 ? ' · Lv ' + upgradeLevel(game.ship, def.id) + '/' + def.max : '';
+    const row = document.createElement('div');
+    row.className = 'dock-item';
+    row.innerHTML = '<div class="grow"><div class="name">' + def.name + lvl + '</div><div class="desc">' + def.desc + '</div></div>';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = def.cost + ' salvage';
+    btn.disabled = !canBuy(game.ship, game.salvage, def);
+    btn.addEventListener('click', () => {
+      if (!canBuy(game.ship, game.salvage, def)) return;
+      game.salvage -= def.cost;
+      const note = buyUpgrade(game.ship, def);
+      audio.buy();
+      logEntry(hud, '<b>' + def.name + '</b> — ' + note, 'good', clockText());
+      document.getElementById('dock-kicker').textContent = 'DOCKED · SALVAGE ' + game.salvage;
+      renderDockItems();
+      updateHud(hud, game);
+    });
+    row.appendChild(btn);
+    box.appendChild(row);
+  }
+}
+
+function closeDock() {
+  game.state = 'playing';
+  game.dockedAt = null;
+  document.getElementById('overlay-dock').classList.add('hidden');
+  logEntry(hud, 'Undocked. The sector is waiting.', '', clockText());
+}
+
+function rescueTow() {
+  const near = nearestOf(game.sector.stations, game.ship.x, game.ship.y);
+  const toll = Math.round(game.data * 0.15);
+  game.data -= toll;
+  game.timeLeft = Math.max(5, game.timeLeft - 25);
+  if (near) {
+    game.ship.x = near.item.x + 90;
+    game.ship.y = near.item.y + 40;
+  }
+  game.ship.vx = 0; game.ship.vy = 0;
+  game.ship.fuel = Math.max(game.ship.fuel, 18);
+  game.ship.strandedTimer = 0;
+  showToast(hud, 'RESCUE TOW', 'The tug found you', 'Stranded and drifting, you were towed to ' + (near ? near.item.name : 'safety') + '. Toll: ' + toll + ' data and 25 seconds. Watch the gauge next time.');
+  logEntry(hud, '<b>Rescue tow</b> to ' + (near ? near.item.name : 'safety') + ' — toll ' + toll + ' data, 25s. Emergency fuel aboard.', 'warn', clockText());
+  audio.alarm();
+}
+
+function stepGame(dt) {
+  const events = [];
+  game.time += dt;
+  if (!shotMode) game.timeLeft -= dt;
+
+  if (input.markerScreen) {
+    game.marker = { x: input.markerScreen.x + game.cam.x, y: input.markerScreen.y + game.cam.y };
+    input.markerScreen = null;
+  }
+  if (game.marker && Math.hypot(game.marker.x - game.ship.x, game.marker.y - game.ship.y) < 40) game.marker = null;
+
+  stepShip(game.ship, input, game.sector.planets, dt, events);
+  spawnExhaust(game.particles, game.ship, dt);
+  audio.thrust(game.ship.thrusting, game.ship.boosting);
+
+  stepScanner(game.scanner, dt);
+  if (input.scanPressed) {
+    const revealed = fireScan(game.scanner, game.ship, game.sector);
+    if (revealed) { audio.scan(); describeReveal(revealed); }
+  }
+
+  const discovery = stepSurvey(game.survey, game.ship, game.sector, dt, game.rng);
+  if (game.survey.target && !game.survey.stalled) {
+    spawnSurveySparks(game.particles, game.ship, game.survey.target);
+    if (game.time - game.surveyTickAt > 0.28) { game.surveyTickAt = game.time; audio.surveyTick(game.survey.progress); }
+  }
+  if (discovery) applyDiscovery(discovery);
+
+  const weatherEvents = stepWeather(game.weather, dt, game.rng);
+  for (const ev of weatherEvents) {
+    if (ev === 'storm-warning') { showToast(hud, 'SOLAR WEATHER', 'Storm front approaching', 'Charged wind will shove your ship sideways for a while. Short burns, steady hand.'); logEntry(hud, '<b>Solar storm</b> inbound — expect a sideways shove.', 'warn', clockText()); audio.alarm(); }
+    if (ev === 'storm-over') logEntry(hud, 'The storm passes. The stars are still there.', '', clockText());
+  }
+  game.inRadiation = applyHazards(game.ship, game.sector, game.weather, dt, events);
+  for (const ev of events) {
+    if (ev.type === 'asteroid-hit') { audio.hit(); spawnBurst(game.particles, ev.x, ev.y, 30, 14); logEntry(hud, 'Asteroid strike — hull at <b>' + Math.round(game.ship.hull) + '</b>. Slow down in the fields.', 'warn', clockText()); }
+    if (ev.type === 'radiation') { logEntry(hud, 'Radiation weather — the hull is ticking down. Cross quickly or go around.', 'warn', clockText()); audio.alarm(); }
+    if (ev.type === 'fuel-empty') logEntry(hud, '<b>Tanks dry.</b> Drift is free, but rescue is not. Aim for a station.', 'warn', clockText());
+  }
+
+  if (game.ship.fuel < game.ship.fuelMax * 0.25 && !game.lowFuelWarned) {
+    game.lowFuelWarned = true;
+    const near = nearestOf(game.sector.stations, game.ship.x, game.ship.y, (s) => s.known);
+    logEntry(hud, 'Fuel under a quarter tank.' + (near ? ' Nearest known station: <b>' + near.item.name + '</b>, ' + compassWord(near.item.x - game.ship.x, near.item.y - game.ship.y) + '.' : ' Scan for a station.'), 'warn', clockText());
+  }
+  if (game.ship.fuel > game.ship.fuelMax * 0.4) game.lowFuelWarned = false;
+
+  if (game.ship.strandedTimer > 8) rescueTow();
+
+  // Context prompt + the E key.
+  const station = stationCandidate(game.ship, game.sector);
+  const anomaly = anomalyCandidate(game.ship, game.sector);
+  const surveyTarget = surveyCandidate(game.ship, game.sector);
+  if (station) {
+    showPrompt(hud, '<span class="key">E</span> Dock at ' + station.name);
+    if (input.actionPressed) openDock(station);
+  } else if (anomaly) {
+    showPrompt(hud, '<span class="key">E</span> Investigate the anomaly');
+    if (input.actionPressed) {
+      const found = resolveAnomaly(anomaly, game.sector, game.rng);
+      game.data += found.data || 0;
+      game.salvage += found.salvage || 0;
+      if (found.fuel) game.ship.fuel = Math.min(game.ship.fuelMax, game.ship.fuel + found.fuel);
+      if (found.stormSoon) game.weather.stormIn = Math.min(game.weather.stormIn, 9);
+      audio.discovery();
+      spawnBurst(game.particles, anomaly.x, anomaly.y, 340, 36);
+      showToast(hud, 'ANOMALY RESOLVED', found.title, found.body);
+      logEntry(hud, '<b>' + found.title + '</b> — ' + found.body, 'good', clockText());
+    }
+  } else if (surveyTarget) {
+    showPrompt(hud, game.survey.stalled ? 'Too fast to survey — bleed speed inside the ring' : 'Surveying ' + surveyTarget.name + '… hold the ring');
+  } else {
+    showPrompt(hud, null);
+  }
+
+  stepParticles(game.particles, dt);
+  updateCamera(game.cam, game.ship, canvas.width, canvas.height, dt);
+
+  if (game.charted >= WORLD.chartGoal && Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y) < 130) {
+    endCharter(true, 'The beacon sings you home', 'Twelve worlds charted and the Heart Beacon lit. The charter office will pay in full — and ask, politely, how you made the rim look easy.');
+    return;
+  }
+  if (game.ship.hull <= 0) {
+    endCharter(false, 'The hull gives up', 'Somewhere between the rocks and the radiation, the ship came apart. The charts you sent home still count for something.');
+    return;
+  }
+  if (game.timeLeft <= 0) {
+    if (game.charted >= WORLD.chartGoal) endCharter(false, 'So close the beacon could see you', 'Twelve worlds charted, but the charter clock died on the final leg. The sector keeps your charts; the bonus keeps itself.');
+    else endCharter(false, 'The charter expires', 'Eight minutes gone and ' + game.charted + ' worlds charted. The next cartographer inherits your map — and your warnings about the rim.');
+    return;
+  }
+  if (game.charted >= WORLD.chartGoal) refreshObjective();
+  updateHud(hud, game);
+}
+
+// ---- screenshot staging: real renders of this same code, posed mid-charter ----
+function stageShot(kind) {
+  const g = game;
+  const chartSome = (n) => {
+    let done = 0;
+    for (const p of g.sector.planets) {
+      if (done >= n) break;
+      if (Math.hypot(p.x - g.ship.x, p.y - g.ship.y) < 500) continue;
+      p.charted = true; p.known = true; done++;
+    }
+    g.charted = n;
+  };
+  const seedLog = (entries) => { for (const [html, kind] of [...entries].reverse()) logEntry(hud, html, kind, formatClock(g.timeLeft)); };
+  const pin = (x, y, vx, vy, angle) => {
+    g.ship.x = x; g.ship.y = y; g.ship.vx = vx; g.ship.vy = vy; g.ship.angle = angle;
+    g.shotPin = { x, y, vx, vy, angle, fuel: g.ship.fuel, hull: g.ship.hull };
+  };
+
+  if (kind === 'cover') {
+    const hero = g.sector.planets.find((p) => p.rings && p.richness > 1.2) || g.sector.planets[3];
+    hero.known = true; hero.hint = 'rich'; hero.radius = 82; hero.rings = true; hero.moons = 3;
+    const neighbour = g.sector.planets.filter((p) => p !== hero)
+      .sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0];
+    neighbour.known = true; neighbour.hint = 'fair';
+    g.ship.fuel = 64; g.ship.hull = 88;
+    pin(hero.x + 235, hero.y + 105, -125, -62, -2.68);
+    g.data = 412; g.salvage = 86; g.isotopes = 3; g.timeLeft = 312;
+    chartSome(5);
+    fireScan(g.scanner, g.ship, g.sector);
+    g.scanner.pingAge = 0.45;
+    g.marker = { x: neighbour.x, y: neighbour.y };
+    seedLog([
+      ['<b>' + hero.name + '</b> resolves rich on the scan — rings, moons, and a data signature like a struck bell.', 'good'],
+      ['Signal triangulation reveals a derelict to the north-east. Marked.', ''],
+      ['<b>Velara</b> charted (+74 data, +18 salvage). The forests lean toward sunrise.', 'good'],
+      ['Fuel under a quarter tank earlier — topped up at Kestrel Station.', 'warn'],
+      ['Opening scan resolves 6 contacts. The rim pays best.', ''],
+    ]);
+    showToast(hud, 'WORLD CHARTED · 5 OF 12', hero.name + ', the Lantern', 'Crystal world — forests that ring when the wind turns. +128 data · +22 salvage · +1 isotope.', 60000);
+    setObjective(hud, 'Chart 7 more worlds, then reach the Heart Beacon. The far rim pays best.');
+  } else if (kind === 'survey') {
+    const hero = g.sector.planets.find((p) => p.kind === 'crystal') || g.sector.planets[5];
+    hero.known = true; hero.hint = 'rich'; hero.radius = 68; hero.moons = 2;
+    g.ship.fuel = 47; g.ship.hull = 76;
+    pin(hero.x - hero.radius - 95, hero.y + 26, 30, 6, 0.12);
+    g.data = 688; g.salvage = 54; g.isotopes = 5; g.timeLeft = 204;
+    chartSome(8);
+    g.survey.target = hero; g.survey.progress = 0.66; g.survey.stalled = false;
+    seedLog([
+      ['Holding the survey ring at <b>' + hero.name + '</b> — crystal forests chiming through the hull.', ''],
+      ['<b>Threnis</b> charted (+96 data). A buried ocean knocks under the ice.', 'good'],
+      ['Wideband scanner fitted at Lantern Depot. The dark gives up secrets sooner.', 'good'],
+      ['Asteroid strike — hull at 76. Slow down in the fields.', 'warn'],
+    ]);
+    showPrompt(hud, 'Surveying ' + hero.name + '… hold the ring');
+    setObjective(hud, 'Chart 4 more worlds, then reach the Heart Beacon. The far rim pays best.');
+  } else if (kind === 'dock') {
+    const station = g.sector.stations[0];
+    station.known = true;
+    g.ship.x = station.x + 70; g.ship.y = station.y + 30;
+    g.ship.fuel = 38; g.ship.hull = 64;
+    g.data = 530; g.salvage = 132; g.isotopes = 4; g.timeLeft = 268;
+    g.ship.upgrades.tank = 1; g.ship.upgrades.scanner = 1;
+    chartSome(7);
+    seedLog([
+      ['Docked at <b>' + station.name + '</b>. Rim salvage spends well here.', 'good'],
+      ['<b>Draune</b> charted (+141 data, +26 salvage). Glass dunes, buried cities.', 'good'],
+      ['Radiation weather crossed — shielding would have argued back.', 'warn'],
+    ]);
+    openDock(station);
+  } else if (kind === 'rim') {
+    const field = g.sector.fields[0];
+    g.ship.fuel = 29; g.ship.hull = 54;
+    pin(field.x - 120, field.y + 60, 150, -70, -0.42);
+    g.ship.upgrades.shield = 1;
+    g.data = 940; g.salvage = 61; g.isotopes = 7; g.timeLeft = 96;
+    chartSome(11);
+    const anomaly = g.sector.anomalies[0];
+    anomaly.known = true;
+    anomaly.x = g.ship.x + 330; anomaly.y = g.ship.y - 190;
+    const rimWorld = g.sector.planets.filter((p) => !p.charted)
+      .sort((a, b) => Math.hypot(a.x - g.ship.x, a.y - g.ship.y) - Math.hypot(b.x - g.ship.x, b.y - g.ship.y))[0];
+    rimWorld.x = g.ship.x - 430; rimWorld.y = g.ship.y - 150;
+    rimWorld.known = true; rimWorld.hint = 'danger'; rimWorld.radius = 58;
+    g.sector.beacon.known = true;
+    g.weather.stormLeft = 9; g.weather.pushAngle = 2.4;
+    fireScan(g.scanner, g.ship, g.sector);
+    g.scanner.pingAge = 0.3;
+    seedLog([
+      ['<b>Eleven worlds charted.</b> One more wakes the Heart Beacon — it is marked, far rim.', 'good'],
+      ['Solar storm in progress — short burns, steady hand.', 'warn'],
+      ['Anomaly resolved: a derelict survey ship, her charts intact (+48 salvage).', 'good'],
+      ['Hull at 54. The rim bites, but it pays.', 'warn'],
+    ]);
+    showToast(hud, 'SOLAR WEATHER', 'Storm front on the rim', 'Charged wind is shoving the ship sideways. One more world wakes the beacon.', 60000);
+    setObjective(hud, 'Chart 1 more world, then reach the Heart Beacon. Watch your fuel.');
+  }
+  updateHud(hud, g);
+}
+
+// ---- wiring ----
+document.getElementById('btn-start').addEventListener('click', () => { if (game.state === 'title') startCharter(); });
+document.getElementById('btn-undock').addEventListener('click', closeDock);
+document.getElementById('btn-restart').addEventListener('click', () => { document.getElementById('overlay-end').classList.add('hidden'); newGame((Math.random() * 1e9) | 0); startCharter(); });
+document.getElementById('btn-resume').addEventListener('click', () => togglePause(false));
+document.getElementById('btn-scan').addEventListener('click', () => { input.scanPressed = true; });
+document.getElementById('btn-sound').addEventListener('click', (e) => { e.target.textContent = audio.toggle() ? 'SOUND ON' : 'SOUND OFF'; });
+
+function togglePause(on) {
+  if (on && game.state === 'playing') { game.state = 'paused'; document.getElementById('overlay-pause').classList.remove('hidden'); audio.thrust(false); }
+  else if (!on && game.state === 'paused') { game.state = 'playing'; document.getElementById('overlay-pause').classList.add('hidden'); }
+}
+
+newGame(startSeed);
+if (shotMode) {
+  game.state = 'playing';
+  document.getElementById('overlay-title').classList.add('hidden');
+  stageShot(shotMode);
+  updateCamera(game.cam, game.ship, canvas.width, canvas.height, 1);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  if (input.pausePressed) togglePause(game.state === 'playing');
+  if (input.restartPressed && game.state === 'ended') { document.getElementById('overlay-end').classList.add('hidden'); newGame((Math.random() * 1e9) | 0); startCharter(); }
+  if (game.state === 'title' && input.actionPressed) startCharter();
+  if (game.state === 'docked' && input.actionPressed) closeDock();
+
+  if (game.state === 'playing') stepGame(dt);
+  else if (game.state === 'title') {
+    game.time += dt;
+    game.ship.angle += dt * 0.15;
+    updateCamera(game.cam, game.ship, canvas.width, canvas.height, dt);
+    stepParticles(game.particles, dt);
+  } else if (game.state === 'docked' || game.state === 'ended') {
+    game.time += dt;
+    stepParticles(game.particles, dt);
+  }
+
+  if (shotMode && game.state === 'playing') {
+    // Keep the staged frame alive and composed: hold the ship on its mark
+    // with engines lit, survey sparks flying and a fresh ping rolling out.
+    if (game.shotPin) {
+      const p = game.shotPin;
+      game.ship.x = p.x; game.ship.y = p.y;
+      game.ship.vx = p.vx; game.ship.vy = p.vy;
+      game.ship.angle = p.angle;
+      game.ship.fuel = p.fuel; game.ship.hull = p.hull;
+      game.ship.thrusting = true;
+      game.ship.thrustAngle = p.angle;
+      spawnExhaust(game.particles, game.ship, dt);
+      updateCamera(game.cam, game.ship, canvas.width, canvas.height, 1);
+    }
+    if (shotMode === 'cover' && game.scanner.pingAge > 1.4) { game.scanner.cooldown = 0; fireScan(game.scanner, game.ship, game.sector); }
+    if (shotMode === 'survey' && game.survey.target) { game.survey.progress = 0.66; game.survey.stalled = false; spawnSurveySparks(game.particles, game.ship, game.survey.target); }
+  }
+
+  drawScene(ctx, game, canvas.width, canvas.height);
+  drawMinimap(minimapCtx, game);
+  consumePresses(input);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

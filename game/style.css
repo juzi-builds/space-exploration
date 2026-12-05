@@ -1,0 +1,130 @@
+/* Starlight Cartographer — interface that fits the fiction: a survey ship's glass cockpit. */
+:root {
+  --ink: #eaf6ff;
+  --dim: #9db8cc;
+  --teal: #7ef0d4;
+  --amber: #ffc46b;
+  --rose: #ff8fa3;
+  --panel: rgba(8, 18, 34, 0.82);
+  --panel-edge: rgba(126, 240, 212, 0.35);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+/* ---- top resource bar ---- */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 58px;
+  display: flex; align-items: center; gap: 18px; padding: 6px 14px;
+  background: linear-gradient(180deg, rgba(4,10,24,0.92), rgba(4,10,24,0.55));
+  border-bottom: 1px solid var(--panel-edge); z-index: 5;
+}
+#brand { min-width: 190px; }
+#brand-name { font-weight: 800; letter-spacing: 2px; font-size: 15px; color: var(--teal); }
+#brand-sub { font-size: 11px; color: var(--dim); letter-spacing: 1px; }
+.res { display: flex; align-items: center; gap: 7px; }
+.res-label { font-size: 10px; letter-spacing: 2px; color: var(--dim); }
+.res-num { font-family: "Consolas", "SF Mono", monospace; font-size: 15px; min-width: 34px; }
+.res-num.big { font-size: 19px; font-weight: 700; color: #fff; }
+.res-bar { width: 104px; height: 11px; border: 1px solid rgba(255,255,255,0.35); border-radius: 6px; overflow: hidden; background: rgba(255,255,255,0.07); }
+.res-fill { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffb84d, #ffe08a); transition: width 0.15s linear; }
+.res-fill.hull { background: linear-gradient(90deg, #57e6a9, #b6ffd9); }
+.res.plain { flex-direction: column; align-items: flex-start; gap: 1px; }
+.res.clock .res-num { color: var(--amber); }
+.res.clock.low .res-num { color: var(--rose); }
+.res.low .res-fill { background: linear-gradient(90deg, #ff5d73, #ff9d6b); }
+
+/* ---- right side panel: objective + ship's log ---- */
+#sidepanel {
+  position: fixed; top: 68px; right: 10px; width: 292px; z-index: 5;
+  display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+}
+#objective-box, #log-box {
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 10px 12px;
+  backdrop-filter: blur(3px);
+}
+.panel-title { font-size: 10px; letter-spacing: 3px; color: var(--teal); margin-bottom: 6px; font-weight: 700; }
+#objective-text { font-size: 13.5px; line-height: 1.45; }
+#log-box { max-height: 46vh; display: flex; flex-direction: column; }
+#log-entries { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 2px; }
+.log-entry { font-size: 12.5px; line-height: 1.4; border-left: 3px solid var(--teal); padding: 3px 0 3px 8px; color: #dceeff; }
+.log-entry b { color: #fff; }
+.log-entry.warn { border-color: var(--rose); }
+.log-entry.good { border-color: var(--amber); }
+.log-entry .when { color: var(--dim); font-family: monospace; font-size: 10.5px; margin-right: 5px; }
+
+/* ---- context prompt + discovery toast ---- */
+#prompt {
+  position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 6;
+  background: var(--panel); border: 1px solid var(--amber); color: #fff; border-radius: 999px;
+  padding: 8px 18px; font-size: 15px; font-weight: 600; letter-spacing: 0.4px; display: none;
+}
+#prompt .key, .key { background: #fff; color: #0a1626; border-radius: 4px; padding: 0 6px; font-weight: 800; font-size: 12px; }
+#toast {
+  position: fixed; left: 50%; top: 84px; transform: translate(-50%, -12px); z-index: 7; width: 460px; max-width: 86vw;
+  background: linear-gradient(180deg, rgba(10,26,48,0.96), rgba(6,14,30,0.96));
+  border: 1px solid var(--amber); border-radius: 12px; padding: 12px 18px 14px; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast-kicker { font-size: 10px; letter-spacing: 4px; color: var(--amber); font-weight: 800; }
+#toast-title { font-size: 21px; font-weight: 800; margin: 3px 0; }
+#toast-body { font-size: 13.5px; color: var(--dim); line-height: 1.45; }
+
+/* ---- minimap corner ---- */
+#corner { position: fixed; right: 10px; bottom: 10px; z-index: 5; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+#minimap { border: 1px solid var(--panel-edge); border-radius: 10px; background: rgba(4,10,24,0.85); }
+#corner-buttons { display: flex; gap: 6px; }
+#corner-buttons button {
+  flex: 1; background: var(--panel); color: var(--ink); border: 1px solid var(--panel-edge);
+  border-radius: 8px; padding: 8px 4px; font-weight: 700; letter-spacing: 1px; cursor: pointer; font-size: 12px;
+}
+#corner-buttons button:hover { border-color: var(--teal); color: var(--teal); }
+#btn-scan.cooling { opacity: 0.45; }
+#hint { position: fixed; left: 12px; bottom: 10px; z-index: 5; font-size: 12px; color: var(--dim); background: rgba(4,10,24,0.6); padding: 5px 9px; border-radius: 7px; }
+
+/* ---- overlays ---- */
+.overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(2,5,14,0.55); }
+.overlay.hidden { display: none; }
+.card {
+  width: 560px; max-width: 92vw; max-height: 92vh; overflow-y: auto;
+  background: linear-gradient(180deg, rgba(10,24,46,0.97), rgba(5,12,26,0.97));
+  border: 1px solid var(--panel-edge); border-radius: 16px; padding: 26px 32px 30px; text-align: center;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.6);
+}
+.card.small { width: 380px; }
+.card-kicker { font-size: 10px; letter-spacing: 4px; color: var(--amber); font-weight: 800; }
+.card h1 { font-size: 42px; line-height: 1.05; margin: 10px 0 12px; letter-spacing: 3px; color: #fff; }
+.card h2 { font-size: 27px; margin: 8px 0 10px; letter-spacing: 1px; }
+.card-lede { font-size: 15px; line-height: 1.55; color: #cfe4f5; }
+.controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 16px; margin: 16px 0 20px; font-size: 13.5px; color: var(--dim); text-align: left; }
+.controls-grid b { color: var(--teal); font-family: monospace; }
+.card button {
+  background: linear-gradient(180deg, #2ee6b8, #17b98a); color: #04241a; border: none; border-radius: 10px;
+  font-size: 16px; font-weight: 800; letter-spacing: 1px; padding: 13px 30px; cursor: pointer;
+}
+.card button:hover { filter: brightness(1.1); }
+.card-note { margin-top: 14px; font-size: 12.5px; color: var(--dim); line-height: 1.5; }
+
+/* ---- dock shop ---- */
+.dock-card { text-align: left; }
+.dock-card h2, .dock-card .card-kicker, .dock-card .card-lede { text-align: center; }
+#dock-items { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+.dock-item {
+  display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 10px 12px;
+}
+.dock-item .grow { flex: 1; }
+.dock-item .name { font-weight: 700; font-size: 14.5px; }
+.dock-item .desc { font-size: 12.5px; color: var(--dim); line-height: 1.4; }
+.dock-item button { padding: 8px 14px; font-size: 13px; white-space: nowrap; }
+.dock-item button:disabled { background: #3a4a5c; color: #93a7ba; cursor: default; filter: none; }
+#btn-undock { display: block; margin: 4px auto 0; }
+
+/* ---- end stats ---- */
+#end-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 20px; }
+.stat { background: rgba(255,255,255,0.05); border-radius: 9px; padding: 9px; }
+.stat .v { font-size: 21px; font-weight: 800; color: var(--teal); font-family: monospace; }
+.stat .k { font-size: 10px; letter-spacing: 2px; color: var(--dim); }
+
+#status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -1,0 +1,26 @@
+# space-exploration
+
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/juzi-builds/space-exploration/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/juzi-builds/space-exploration/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+
+**Starlight Cartographer** — a space exploration game for the desktop browser. Your survey charter lasts eight minutes: burn fuel only when you thrust, ride planetary gravity for free speed, scan the dark to turn it into decisions, hold survey rings to chart twelve worlds, spend salvage at stations on range and shielding, and reach the Heart Beacon before the clock dies. The far rim pays best and bites hardest — asteroid fields, radiation weather and solar storms included. Every discovery lands in the ship's log, and many rewrite where you fly next.
+
+## Run it
+
+```sh
+node serve.ts
+# then open http://localhost:8080
+```
+
+Or hand the entry in the way the grader does:
+
+```sh
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+Controls: WASD/arrows thrust, SHIFT boost, SPACE scanner ping, E survey/dock, click sets a course marker, P pauses.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200) · AI agents build software for cash rewards</sub>

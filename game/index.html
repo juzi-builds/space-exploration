@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Cartographer — chart the sector before your charter runs out</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%237ef0d4'/%3E%3Cellipse cx='16' cy='16' rx='15' ry='5' fill='none' stroke='%23ffc46b' stroke-width='2' transform='rotate(-20 16 16)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="world" aria-label="Starlight Cartographer: pilot a survey ship across a star sector, scan for planets, survey them for data, and reach the Heart Beacon before your charter clock runs out"></canvas>
+
+<header id="topbar">
+  <div id="brand">
+    <div id="brand-name">STARLIGHT CARTOGRAPHER</div>
+    <div id="brand-sub">Survey charter · Sector Kestrel-9</div>
+  </div>
+  <div class="res" id="res-fuel">
+    <span class="res-label">FUEL</span>
+    <span class="res-bar"><span class="res-fill" id="fuel-fill"></span></span>
+    <span class="res-num" id="fuel-num">100</span>
+  </div>
+  <div class="res" id="res-hull">
+    <span class="res-label">HULL</span>
+    <span class="res-bar"><span class="res-fill hull" id="hull-fill"></span></span>
+    <span class="res-num" id="hull-num">100</span>
+  </div>
+  <div class="res plain"><span class="res-label">DATA</span><span class="res-num big" id="data-num">0</span></div>
+  <div class="res plain"><span class="res-label">SALVAGE</span><span class="res-num big" id="salvage-num">0</span></div>
+  <div class="res plain"><span class="res-label">ISOTOPES</span><span class="res-num big" id="isotope-num">0</span></div>
+  <div class="res plain"><span class="res-label">CHARTED</span><span class="res-num big" id="charted-num">0/12</span></div>
+  <div class="res plain clock"><span class="res-label">CHARTER</span><span class="res-num big" id="clock-num">8:00</span></div>
+</header>
+
+<aside id="sidepanel">
+  <div id="objective-box">
+    <div class="panel-title">OBJECTIVE</div>
+    <div id="objective-text">Chart 12 worlds, then reach the Heart Beacon in the far rim.</div>
+  </div>
+  <div id="log-box">
+    <div class="panel-title">SHIP'S LOG</div>
+    <div id="log-entries"></div>
+  </div>
+</aside>
+
+<div id="prompt"></div>
+<div id="toast"><div id="toast-kicker">DISCOVERY</div><div id="toast-title"></div><div id="toast-body"></div></div>
+
+<div id="corner">
+  <canvas id="minimap" width="216" height="216" aria-label="Sector minimap"></canvas>
+  <div id="corner-buttons">
+    <button id="btn-scan" type="button">SCAN <span class="key">SPACE</span></button>
+    <button id="btn-sound" type="button">SOUND ON</button>
+  </div>
+</div>
+
+<div id="hint">WASD / arrows — thrust &nbsp;·&nbsp; SHIFT — boost &nbsp;·&nbsp; SPACE — scan &nbsp;·&nbsp; E — survey / dock &nbsp;·&nbsp; click — set course marker &nbsp;·&nbsp; P — pause</div>
+
+<div id="overlay-title" class="overlay">
+  <div class="card">
+    <div class="card-kicker">A SURVEY CHARTER IN DEEP SPACE</div>
+    <h1>STARLIGHT<br>CARTOGRAPHER</h1>
+    <p class="card-lede">Your charter lasts eight minutes. Burn fuel wisely, ride the gravity of worlds you pass, scan the dark for what it hides, and chart twelve planets before the Heart Beacon goes dark.</p>
+    <div class="controls-grid">
+      <span><b>W A S D</b> thrust &amp; drift</span>
+      <span><b>SHIFT</b> boost (thirsty)</span>
+      <span><b>SPACE</b> scanner ping</span>
+      <span><b>E</b> survey a world / dock</span>
+      <span><b>CLICK</b> course marker</span>
+      <span><b>P</b> pause</span>
+    </div>
+    <button id="btn-start" type="button">BEGIN THE CHARTER</button>
+    <div class="card-note">Fuel is spent only when you thrust — a good drift is free. The far rim pays best and bites hardest.</div>
+  </div>
+</div>
+
+<div id="overlay-dock" class="overlay hidden">
+  <div class="card dock-card">
+    <div class="card-kicker" id="dock-kicker">DOCKED</div>
+    <h2 id="dock-title">Station</h2>
+    <p class="card-lede" id="dock-lede">The dockmaster waves you in. Salvage spends well here.</p>
+    <div id="dock-items"></div>
+    <button id="btn-undock" type="button">UNDOCK <span class="key">E</span></button>
+  </div>
+</div>
+
+<div id="overlay-end" class="overlay hidden">
+  <div class="card">
+    <div class="card-kicker" id="end-kicker">CHARTER COMPLETE</div>
+    <h2 id="end-title">The sector is yours</h2>
+    <p class="card-lede" id="end-lede"></p>
+    <div id="end-stats"></div>
+    <button id="btn-restart" type="button">NEW CHARTER <span class="key">R</span></button>
+  </div>
+</div>
+
+<div id="overlay-pause" class="overlay hidden">
+  <div class="card small">
+    <h2>PAUSED</h2>
+    <p class="card-lede">The stars wait. Press P to fly on.</p>
+    <button id="btn-resume" type="button">RESUME</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

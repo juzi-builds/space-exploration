@@ -1,0 +1,121 @@
+// survey.js — charting a world and what it tells you. Hold the survey ring
+// and the planet gives up data; sometimes it gives up a secret that changes
+// where you fly next. Every find lands in the ship's log.
+
+import { SURVEY, REWARDS } from './config.js';
+import { mulberry32, range, chance, pick } from './random.js';
+import { WORLD_KINDS, compassWord } from './sector.js';
+import { shipSpeed } from './ship.js';
+
+export function createSurvey() {
+  return { target: null, progress: 0, stalled: false };
+}
+
+export function surveyCandidate(ship, sector) {
+  let best = null, bestD = Infinity;
+  for (const p of sector.planets) {
+    if (p.charted) continue;
+    const d = Math.hypot(p.x - ship.x, p.y - ship.y) - p.radius;
+    if (d < SURVEY.range && d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
+// Advances the ring; returns a discovery object the moment a chart completes.
+export function stepSurvey(survey, ship, sector, dt, rng) {
+  const target = surveyCandidate(ship, sector);
+  if (!target) { survey.target = null; survey.progress = 0; survey.stalled = false; return null; }
+  if (survey.target !== target) { survey.target = target; survey.progress = 0; }
+  survey.stalled = shipSpeed(ship) > SURVEY.driftTolerance;
+  if (!survey.stalled) survey.progress += dt / SURVEY.seconds;
+  if (survey.progress >= 1) {
+    survey.progress = 0;
+    survey.target = null;
+    return completeSurvey(target, sector, rng);
+  }
+  return null;
+}
+
+function dataFor(planet, rng) {
+  const band = planet.ring === 'rim' ? REWARDS.dataRim : planet.ring === 'mid' ? REWARDS.dataMid : REWARDS.dataInner;
+  return Math.round(range(rng, band[0], band[1]) * planet.richness);
+}
+
+const FLAVOUR = {
+  lush: ['Choir-like birdsong on the comms band, source unknown.', 'Rivers braid into a delta shaped almost like a hand.', 'The forests lean toward the sunrise in perfect rows.'],
+  ember: ['Glass fields tick as they cool in the long dusk.', 'A lava river spells nothing, beautifully, for a hundred miles.', 'The crust hums at a frequency the hull seems to like.'],
+  frost: ['Ice crystals grow in spirals, like frozen handwriting.', 'A buried ocean knocks softly under the ice.', 'Auroras braid themselves into knots, then undo them.'],
+  ocean: ['Something vast surfaces, considers us, and sinks again.', 'The whole sea breathes in a twelve-hour rhythm.', 'Phosphor plankton draw constellations that match no sky.'],
+  desert: ['A city sleeps under the dunes, its towers still aligned.', 'The wind writes, erases, and rewrites the same word.', 'Glass from an ancient impact rings under the landing skids.'],
+  crystal: ['The crystal forests chime in chords when the wind turns.', 'Refracted light paints the clouds in impossible colours.', 'A crystal spire points, precisely, at the Heart Beacon.'],
+  gas: ['Storm bands wider than continents, turning for centuries.', 'Lightning walks the equator like a slow procession.', 'The giant\'s shadow swallows its moons one by one.'],
+};
+
+function secretFor(planet, sector, rng) {
+  const roll = rng();
+  if (roll < 0.34) {
+    const hidden = sector.planets.filter((p) => !p.known && !p.charted);
+    if (hidden.length) {
+      const target = pick(rng, hidden);
+      target.known = true;
+      target.hint = target.danger ? 'danger' : target.richness >= 1.35 ? 'rich' : 'fair';
+      return { type: 'reveal', text: 'Signal triangulation from ' + planet.name + ' reveals ' + target.name + ' to the ' + compassWord(target.x - planet.x, target.y - planet.y) + ' — already marked on your chart.' };
+    }
+  }
+  if (roll < 0.58) {
+    const a = sector.anomalies.find((x) => !x.resolved);
+    if (a) {
+      a.known = true;
+      return { type: 'reveal', text: 'A repeating whisper in the survey data points ' + compassWord(a.x - planet.x, a.y - planet.y) + '. Something out there is worth a closer look.' };
+    }
+  }
+  if (roll < 0.78) {
+    return { type: 'isotopes', amount: 1, text: 'The survey cores hum with stable isotopes — the charter office pays a bonus for these.' };
+  }
+  return { type: 'salvage', amount: Math.round(range(rng, 18, 34)), text: 'An old probe, intact, tumbles in low orbit. Its parts are worth good salvage.' };
+}
+
+export function completeSurvey(planet, sector, rng) {
+  planet.charted = true;
+  planet.known = true;
+  const data = dataFor(planet, rng);
+  const salvage = chance(rng, REWARDS.salvageChance) ? Math.round(range(rng, 8, 26) * planet.richness) : 0;
+  const isotopes = chance(rng, REWARDS.isotopeChance) ? 1 : 0;
+  const secret = secretFor(planet, sector, rng);
+  const kind = WORLD_KINDS[planet.kind];
+  return {
+    planet,
+    data,
+    salvage: salvage + (secret.type === 'salvage' ? secret.amount : 0),
+    isotopes: isotopes + (secret.type === 'isotopes' ? secret.amount : 0),
+    title: planet.name + (planet.epithet ? ', ' + planet.epithet : ''),
+    body: kind.label + ' — ' + kind.blurb + '. ' + pick(rng, FLAVOUR[planet.kind]),
+    secretText: secret.text,
+  };
+}
+
+export function resolveAnomaly(anomaly, sector, rng) {
+  anomaly.resolved = true;
+  if (anomaly.kind === 'derelict') {
+    return { title: 'Derelict survey ship', body: 'The old Cartographer-class ship still holds its charts. Her captain left a note: "the rim pays, if you pack light."', salvage: Math.round(range(rng, 30, 55)), data: 25, fuel: 20 };
+  }
+  if (anomaly.kind === 'cache') {
+    return { title: 'Supply cache', body: 'A charter cache, sealed and stocked. Whoever left it expected to come back.', salvage: 10, data: 0, fuel: 45 };
+  }
+  if (anomaly.kind === 'stormseed') {
+    return { title: 'Storm seed', body: 'A knot of charged dust, winding itself up. Charted and marked — solar weather will follow it.', salvage: 0, data: 40, fuel: 0, stormSoon: true };
+  }
+  const hidden = sector.planets.filter((p) => !p.known);
+  if (hidden.length) { const t = pick(rng, hidden); t.known = true; }
+  return { title: 'Signal source', body: 'A beacon older than the charter, still counting something. Its rhythm triangulates a world you had not charted.', salvage: 5, data: 35, fuel: 0 };
+}
+
+export function anomalyCandidate(ship, sector) {
+  for (const a of sector.anomalies) {
+    if (a.resolved || !a.known) continue;
+    if (Math.hypot(a.x - ship.x, a.y - ship.y) < 120) return a;
+  }
+  return null;
+}
+
+export function seededRng(seed, salt) { return mulberry32(seed * 7919 + salt); }
