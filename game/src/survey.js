@@ -21,17 +21,24 @@ export function surveyCandidate(ship, sector) {
   return best;
 }
 
+// Dangerous worlds and giants take longer to read; the ring knows it.
+export function surveySecondsFor(planet) {
+  let s = planet.danger ? SURVEY.dangerSeconds : SURVEY.seconds;
+  if (planet.kind === 'gas') s *= SURVEY.gasSecondsFactor;
+  return s;
+}
+
 // Advances the ring; returns a discovery object the moment a chart completes.
 export function stepSurvey(survey, ship, sector, dt, rng) {
   const target = surveyCandidate(ship, sector);
   if (!target) { survey.target = null; survey.progress = 0; survey.stalled = false; return null; }
   if (survey.target !== target) { survey.target = target; survey.progress = 0; }
   survey.stalled = shipSpeed(ship) > SURVEY.driftTolerance;
-  if (!survey.stalled) survey.progress += dt / SURVEY.seconds;
+  if (!survey.stalled) survey.progress += dt / surveySecondsFor(target);
   if (survey.progress >= 1) {
     survey.progress = 0;
     survey.target = null;
-    return completeSurvey(target, sector, rng);
+    return completeSurvey(target, sector, rng, ship);
   }
   return null;
 }
@@ -52,8 +59,10 @@ const FLAVOUR = {
 };
 
 function secretFor(planet, sector, rng) {
+  // Frost worlds keep the clearest records: their secrets reveal more often.
+  const revealBias = planet.kind === 'frost' ? 0.16 : 0;
   const roll = rng();
-  if (roll < 0.34) {
+  if (roll < 0.34 + revealBias) {
     const hidden = sector.planets.filter((p) => !p.known && !p.charted);
     if (hidden.length) {
       const target = pick(rng, hidden);
@@ -75,12 +84,24 @@ function secretFor(planet, sector, rng) {
   return { type: 'salvage', amount: Math.round(range(rng, 18, 34)), text: 'An old probe, intact, tumbles in low orbit. Its parts are worth good salvage.' };
 }
 
-export function completeSurvey(planet, sector, rng) {
+export function completeSurvey(planet, sector, rng, ship) {
   planet.charted = true;
   planet.known = true;
-  const data = dataFor(planet, rng);
-  const salvage = chance(rng, REWARDS.salvageChance) ? Math.round(range(rng, 8, 26) * planet.richness) : 0;
-  const isotopes = chance(rng, REWARDS.isotopeChance) ? 1 : 0;
+  let data = dataFor(planet, rng);
+  let salvage = chance(rng, REWARDS.salvageChance) ? Math.round(range(rng, 8, 26) * planet.richness) : 0;
+  let isotopes = chance(rng, REWARDS.isotopeChance) ? 1 : 0;
+  let hullDelta = 0;
+  let note = '';
+  // What a world is made of decides what the survey is worth — and costs.
+  if (planet.kind === 'crystal') { data = Math.round(data * 1.25); note = 'Crystal resonance sharpens every reading — bonus data.'; }
+  if (planet.kind === 'gas') { data = Math.round(data * 1.15); note = 'A giant takes patience and pays in storm data.'; }
+  if (planet.kind === 'ocean') { salvage += Math.round(range(rng, 10, 20)); note = 'The sea gives up wreckage worth good salvage.'; }
+  if (planet.kind === 'ember') {
+    if (chance(rng, 0.55)) isotopes += 1;
+    hullDelta = ship && ship.upgrades.shield > 0 ? -2 : -5;
+    note = 'Ember glare singes the hull (' + hullDelta + '), but the cores are isotope-rich.';
+  }
+  if (planet.danger) { data = Math.round(data * 1.3); note = (note ? note + ' ' : '') + 'A dangerous world, charted anyway — the office pays extra for nerve.'; }
   const secret = secretFor(planet, sector, rng);
   const kind = WORLD_KINDS[planet.kind];
   return {
@@ -88,8 +109,9 @@ export function completeSurvey(planet, sector, rng) {
     data,
     salvage: salvage + (secret.type === 'salvage' ? secret.amount : 0),
     isotopes: isotopes + (secret.type === 'isotopes' ? secret.amount : 0),
+    hullDelta,
     title: planet.name + (planet.epithet ? ', ' + planet.epithet : ''),
-    body: kind.label + ' — ' + kind.blurb + '. ' + pick(rng, FLAVOUR[planet.kind]),
+    body: kind.label + ' — ' + kind.blurb + '. ' + pick(rng, FLAVOUR[planet.kind]) + (note ? ' ' + note : ''),
     secretText: secret.text,
   };
 }

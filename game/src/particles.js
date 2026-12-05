@@ -43,6 +43,11 @@ export function spawnSurveySparks(list, ship, planet) {
   }
 }
 
+// A discovery lands as a ring rolling out from the world: the chart, made visible.
+export function spawnPulse(list, x, y, hue, r0) {
+  list.push({ x, y, vx: 0, vy: 0, life: 0.9, age: 0, size: 3, hue, kind: 'pulse', r: r0 || 10 });
+}
+
 export function stepParticles(list, dt) {
   for (let i = list.length - 1; i >= 0; i--) {
     const p = list[i];
@@ -50,6 +55,7 @@ export function stepParticles(list, dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.vx *= 0.96; p.vy *= 0.96;
+    if (p.kind === 'pulse') p.r += dt * 300;
     if (p.age >= p.life) list.splice(i, 1);
   }
   if (list.length > 900) list.splice(0, list.length - 900);
@@ -58,6 +64,14 @@ export function stepParticles(list, dt) {
 export function drawParticles(ctx, list, cam) {
   for (const p of list) {
     const t = 1 - p.age / p.life;
+    if (p.kind === 'pulse') {
+      ctx.strokeStyle = 'hsla(' + p.hue + ', 95%, 72%, ' + (t * 0.8) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x - cam.x, p.y - cam.y, p.r, 0, Math.PI * 2);
+      ctx.stroke();
+      continue;
+    }
     ctx.fillStyle = 'hsla(' + p.hue + ', 95%, ' + (55 + t * 25) + '%, ' + (t * 0.85) + ')';
     ctx.beginPath();
     ctx.arc(p.x - cam.x, p.y - cam.y, p.size * (p.kind === 'exhaust' ? (1.6 - t) : 1), 0, Math.PI * 2);

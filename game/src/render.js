@@ -117,6 +117,70 @@ function drawPlanet(ctx, p, cam, time, isTarget) {
     }
     ctx.fillStyle = 'hsla(0, 0%, 100%, 0.35)';
     ctx.beginPath(); ctx.ellipse(x, y - r * 0.82, r * 0.5, r * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+    // Each kind of world signs its surface differently.
+    if (p.kind === 'ember') {
+      ctx.strokeStyle = 'hsla(24, 100%, 62%, 0.85)';
+      ctx.lineWidth = Math.max(1.4, r * 0.035);
+      for (let i = 0; i < 4; i++) {
+        const a = p.phase + i * 1.9;
+        ctx.beginPath();
+        let px = x + Math.cos(a) * r * 0.2, py = y + Math.sin(a) * r * 0.2;
+        ctx.moveTo(px, py);
+        for (let sIdx = 1; sIdx <= 3; sIdx++) {
+          px += Math.cos(a + sIdx * 0.5) * r * 0.22;
+          py += Math.sin(a + sIdx * 0.5) * r * 0.22;
+          ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    } else if (p.kind === 'frost') {
+      ctx.fillStyle = 'hsla(0, 0%, 100%, 0.5)';
+      ctx.beginPath(); ctx.ellipse(x, y + r * 0.84, r * 0.46, r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      for (let i = 0; i < 3; i++) {
+        const a = p.phase + i * 2.2 + time * 0.4;
+        const gx = x + Math.cos(a) * r * 0.5, gy = y + Math.sin(a) * r * 0.42;
+        ctx.fillRect(gx - 3, gy - 0.8, 6, 1.6);
+        ctx.fillRect(gx - 0.8, gy - 3, 1.6, 6);
+      }
+    } else if (p.kind === 'crystal') {
+      for (let i = 0; i < 4; i++) {
+        const a = p.phase + i * 1.6;
+        const gx = x + Math.cos(a) * r * 0.48, gy = y + Math.sin(a * 1.2) * r * 0.4;
+        const tw = 0.45 + 0.4 * Math.sin(time * 2.2 + i * 1.7);
+        ctx.fillStyle = 'hsla(' + ((p.hue + 40) % 360) + ', 95%, 82%, ' + tw + ')';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - r * 0.12); ctx.lineTo(gx + r * 0.06, gy); ctx.lineTo(gx, gy + r * 0.12); ctx.lineTo(gx - r * 0.06, gy);
+        ctx.closePath(); ctx.fill();
+      }
+    } else if (p.kind === 'ocean') {
+      ctx.fillStyle = 'hsla(0, 0%, 100%, 0.20)';
+      ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.34, r * 0.42, r * 0.2, -0.5, 0, Math.PI * 2); ctx.fill();
+    } else if (p.kind === 'desert') {
+      ctx.strokeStyle = 'hsla(' + p.hue + ', 55%, 66%, 0.5)';
+      ctx.lineWidth = Math.max(1.2, r * 0.03);
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(x, y + (i - 1) * r * 0.34, r * (0.55 + i * 0.12), r * 0.16, 0.15, 0.2, Math.PI - 0.2);
+        ctx.stroke();
+      }
+    } else if (p.kind === 'lush') {
+      ctx.fillStyle = 'hsla(125, 48%, 38%, 0.5)';
+      for (let i = 0; i < 3; i++) {
+        const a = p.phase + i * 2.4;
+        ctx.beginPath();
+        ctx.ellipse(x + Math.cos(a) * r * 0.42, y + Math.sin(a * 1.4) * r * 0.38, r * 0.26, r * 0.15, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  // A freshly charted world flashes as its data comes home.
+  if (p.flashAt !== undefined) {
+    const fa = 1 - (time - p.flashAt) / 1.1;
+    if (fa > 0) {
+      ctx.fillStyle = 'hsla(' + p.hue + ', 95%, 80%, ' + (fa * 0.35) + ')';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
   }
   const shade = ctx.createLinearGradient(x - r, y, x + r, y);
   shade.addColorStop(0.55, 'rgba(0,0,10,0)');
@@ -355,7 +419,12 @@ function drawEdgeMarker(ctx, cam, ship, target, label, color, w, h) {
 }
 
 export function drawScene(ctx, state, w, h) {
-  const { sector, ship, cam, time, scanner, survey, particles, stars, weather, marker, inRadiation } = state;
+  const { sector, ship, time, scanner, survey, particles, stars, weather, marker, inRadiation } = state;
+  // Impacts shake the glass for a heartbeat; everything else stays put.
+  const sh = state.shake || 0;
+  const cam = sh > 0.2
+    ? { x: state.cam.x + (Math.random() - 0.5) * sh, y: state.cam.y + (Math.random() - 0.5) * sh }
+    : state.cam;
   drawStarfield(ctx, stars, cam, w, h, time);
   for (const neb of sector.nebulae) drawNebula(ctx, neb, cam, time);
 

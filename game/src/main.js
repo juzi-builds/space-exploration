@@ -1,15 +1,16 @@
 // main.js — the charter itself: title, flight, docking, the clock, and the
 // win. Everything else is a module with one job; this file conducts them.
 
-import { WORLD } from './config.js';
+import { WORLD, FLOW } from './config.js';
 import { generateSector, nearestOf, compassWord } from './sector.js';
 import { createShip, stepShip, shipSpeed } from './ship.js';
 import { createInput, consumePresses } from './input.js';
 import { createScanner, fireScan, stepScanner } from './scanner.js';
 import { createSurvey, stepSurvey, surveyCandidate, anomalyCandidate, resolveAnomaly, seededRng } from './survey.js';
 import { stationCandidate, dockCatalogue, canBuy, buyUpgrade, upgradeLevel } from './station.js';
+import { offerContract, contractMetByDiscovery, contractMetByAnomaly, contractDeliverable, contractLine } from './contracts.js';
 import { createWeather, stepWeather, applyHazards } from './hazards.js';
-import { createParticles, spawnExhaust, spawnBurst, spawnSurveySparks, stepParticles } from './particles.js';
+import { createParticles, spawnExhaust, spawnBurst, spawnPulse, spawnSurveySparks, stepParticles } from './particles.js';
 import { createCamera, updateCamera, buildStarfield, drawScene } from './render.js';
 import { grabHud, updateHud, setObjective, logEntry, showPrompt, showToast, drawMinimap, formatClock } from './hud.js';
 import { createAudio } from './audio.js';
@@ -57,6 +58,10 @@ function newGame(seed) {
     charted: 0,
     marker: null,
     dockedAt: null,
+    contract: null,
+    streak: 0,
+    flowOn: false,
+    shake: 0,
     inRadiation: false,
     surveyTickAt: 0,
     beaconAnnounced: false,
@@ -103,18 +108,42 @@ function endCharter(won, headline, lede) {
 
 function stat(v, k) { return '<div class="stat"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>'; }
 
+function completeContract(how) {
+  const c = game.contract;
+  if (!c) return;
+  game.contract = null;
+  game.data += c.data;
+  game.salvage += c.salvage;
+  audio.buy();
+  showToast(hud, 'CONTRACT COMPLETE', c.title, how + ' Paid: +' + c.data + ' data · +' + c.salvage + ' salvage. Stations always have more work.');
+  logEntry(hud, '<b>Contract complete:</b> ' + c.title + ' (+' + c.data + ' data, +' + c.salvage + ' salvage).', 'good', clockText());
+}
+
 function applyDiscovery(d) {
-  game.data += d.data;
+  game.streak += 1;
+  const flowBonus = game.flowOn ? Math.round(d.data * FLOW.dataBonus) : 0;
+  game.data += d.data + flowBonus;
   game.salvage += d.salvage;
   game.isotopes += d.isotopes;
   game.charted += 1;
+  if (d.hullDelta) {
+    game.ship.hull = Math.max(1, game.ship.hull + d.hullDelta);
+    game.shake = Math.max(game.shake, 3);
+  }
   audio.discovery();
   spawnBurst(game.particles, d.planet.x, d.planet.y, d.planet.hue, 42);
-  const gains = ['+' + d.data + ' data'];
+  spawnPulse(game.particles, d.planet.x, d.planet.y, d.planet.hue, d.planet.radius + 8);
+  d.planet.flashAt = game.time;
+  const gains = ['+' + (d.data + flowBonus) + ' data' + (flowBonus ? ' (Flow +' + flowBonus + ')' : '')];
   if (d.salvage) gains.push('+' + d.salvage + ' salvage');
   if (d.isotopes) gains.push('+' + d.isotopes + ' isotope');
   showToast(hud, 'WORLD CHARTED · ' + game.charted + ' OF 12', d.title, d.body + ' ' + gains.join(' · ') + '.');
   logEntry(hud, '<b>' + d.title + '</b> charted (' + gains.join(', ') + '). ' + d.secretText, 'good', clockText());
+  if (!game.flowOn && game.streak >= FLOW.streakNeeded) {
+    game.flowOn = true;
+    logEntry(hud, '<b>Cartographer\'s Flow:</b> ' + game.streak + ' worlds without docking — charts pay +' + Math.round(FLOW.dataBonus * 100) + '% data until you dock.', 'good', clockText());
+  }
+  if (contractMetByDiscovery(game.contract, d.planet)) completeContract(d.planet.name + ' settles it.');
   refreshObjective();
 }
 
@@ -129,7 +158,9 @@ function refreshObjective() {
     }
     setObjective(hud, 'Reach the Heart Beacon — ' + Math.round(Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y)) + ' away. Watch your fuel.');
   } else {
-    setObjective(hud, 'Chart ' + (WORLD.chartGoal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.');
+    const flow = game.flowOn ? ' Flow active: +' + Math.round(FLOW.dataBonus * 100) + '% data until you dock.' : '';
+    const contract = contractLine(game.contract, game);
+    setObjective(hud, 'Chart ' + (WORLD.chartGoal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.' + flow + (contract ? ' ' + contract : ''));
   }
 }
 
@@ -151,6 +182,9 @@ function describeReveal(revealed) {
 function openDock(station) {
   game.state = 'docked';
   game.dockedAt = station;
+  if (game.flowOn) logEntry(hud, 'Docked — the Cartographer\'s Flow rests. Three fresh charts will wake it again.', '', clockText());
+  game.streak = 0;
+  game.flowOn = false;
   audio.dock();
   audio.thrust(false);
   document.getElementById('dock-kicker').textContent = 'DOCKED · SALVAGE ' + game.salvage;
@@ -163,6 +197,7 @@ function openDock(station) {
 function renderDockItems() {
   const box = document.getElementById('dock-items');
   box.innerHTML = '';
+  renderContractRow(box);
   for (const def of dockCatalogue()) {
     const lvl = def.max < 99 ? ' · Lv ' + upgradeLevel(game.ship, def.id) + '/' + def.max : '';
     const row = document.createElement('div');
@@ -185,6 +220,53 @@ function renderDockItems() {
     row.appendChild(btn);
     box.appendChild(row);
   }
+}
+
+// The contract board: one job at a time. Deliver isotopes here, or sign
+// for the station's standing offer and let it bend your next route.
+function renderContractRow(box) {
+  const station = game.dockedAt;
+  if (!station) return;
+  if (!game.contract && !station.offer) station.offer = offerContract(station, game.sector, game.rng);
+  const row = document.createElement('div');
+  row.className = 'dock-item contract';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  if (game.contract) {
+    const c = game.contract;
+    row.innerHTML = '<div class="grow"><div class="name">Contract · ' + c.title + '</div><div class="desc">' + c.desc + ' Pays +' + c.data + ' data, +' + c.salvage + ' salvage.</div></div>';
+    if (c.type === 'isotopes') {
+      btn.textContent = 'Deliver ' + c.need + ' isotopes';
+      btn.disabled = !contractDeliverable(c, game);
+      btn.addEventListener('click', () => {
+        if (!contractDeliverable(game.contract, game)) return;
+        game.isotopes -= game.contract.need;
+        completeContract('The dockmaster weighs the cores and nods.');
+        station.offer = null;
+        document.getElementById('dock-kicker').textContent = 'DOCKED · SALVAGE ' + game.salvage;
+        renderDockItems();
+        updateHud(hud, game);
+        refreshObjective();
+      });
+    } else {
+      btn.textContent = 'In progress';
+      btn.disabled = true;
+    }
+  } else {
+    const offer = station.offer;
+    row.innerHTML = '<div class="grow"><div class="name">Contract · ' + offer.title + '</div><div class="desc">' + offer.desc + ' Pays +' + offer.data + ' data, +' + offer.salvage + ' salvage.</div></div>';
+    btn.textContent = 'Accept contract';
+    btn.addEventListener('click', () => {
+      game.contract = offer;
+      station.offer = null;
+      audio.buy();
+      logEntry(hud, '<b>Contract accepted:</b> ' + offer.title + ' — ' + offer.desc, 'good', clockText());
+      renderDockItems();
+      refreshObjective();
+    });
+  }
+  row.appendChild(btn);
+  box.appendChild(row);
 }
 
 function closeDock() {
@@ -246,7 +328,7 @@ function stepGame(dt) {
   }
   game.inRadiation = applyHazards(game.ship, game.sector, game.weather, dt, events);
   for (const ev of events) {
-    if (ev.type === 'asteroid-hit') { audio.hit(); spawnBurst(game.particles, ev.x, ev.y, 30, 14); logEntry(hud, 'Asteroid strike — hull at <b>' + Math.round(game.ship.hull) + '</b>. Slow down in the fields.', 'warn', clockText()); }
+    if (ev.type === 'asteroid-hit') { audio.hit(); game.shake = Math.max(game.shake, 7); spawnBurst(game.particles, ev.x, ev.y, 30, 14); logEntry(hud, 'Asteroid strike — hull at <b>' + Math.round(game.ship.hull) + '</b>. Slow down in the fields.', 'warn', clockText()); }
     if (ev.type === 'radiation') { logEntry(hud, 'Radiation weather — the hull is ticking down. Cross quickly or go around.', 'warn', clockText()); audio.alarm(); }
     if (ev.type === 'fuel-empty') logEntry(hud, '<b>Tanks dry.</b> Drift is free, but rescue is not. Aim for a station.', 'warn', clockText());
   }
@@ -277,8 +359,10 @@ function stepGame(dt) {
       if (found.stormSoon) game.weather.stormIn = Math.min(game.weather.stormIn, 9);
       audio.discovery();
       spawnBurst(game.particles, anomaly.x, anomaly.y, 340, 36);
+      spawnPulse(game.particles, anomaly.x, anomaly.y, 340, 16);
       showToast(hud, 'ANOMALY RESOLVED', found.title, found.body);
       logEntry(hud, '<b>' + found.title + '</b> — ' + found.body, 'good', clockText());
+      if (contractMetByAnomaly(game.contract)) completeContract('The anomaly report is filed.');
     }
   } else if (surveyTarget) {
     showPrompt(hud, game.survey.stalled ? 'Too fast to survey — bleed speed inside the ring' : 'Surveying ' + surveyTarget.name + '… hold the ring');
@@ -287,6 +371,7 @@ function stepGame(dt) {
   }
 
   stepParticles(game.particles, dt);
+  game.shake = Math.max(0, game.shake - dt * 26);
   updateCamera(game.cam, game.ship, canvas.width, canvas.height, dt);
 
   if (game.charted >= WORLD.chartGoal && Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y) < 130) {
@@ -345,7 +430,8 @@ function stageShot(kind) {
       ['Opening scan resolves 6 contacts. The rim pays best.', ''],
     ]);
     showToast(hud, 'WORLD CHARTED · 5 OF 12', hero.name + ', the Lantern', 'Crystal world — forests that ring when the wind turns. +128 data · +22 salvage · +1 isotope.', 60000);
-    setObjective(hud, 'Chart 7 more worlds, then reach the Heart Beacon. The far rim pays best.');
+    g.contract = { type: 'isotopes', station: 'Kestrel Station', need: 2, title: 'Isotope delivery', desc: 'Bring 2 stable isotopes to any station.', data: 70, salvage: 25 };
+    setObjective(hud, 'Chart 7 more worlds, then reach the Heart Beacon. The far rim pays best. Contract ready: deliver 2 isotopes at any station (+70 data, +25 salvage).');
   } else if (kind === 'survey') {
     const hero = g.sector.planets.find((p) => p.kind === 'crystal') || g.sector.planets[5];
     hero.known = true; hero.hint = 'rich'; hero.radius = 68; hero.moons = 2;
@@ -375,6 +461,7 @@ function stageShot(kind) {
       ['<b>Draune</b> charted (+141 data, +26 salvage). Glass dunes, buried cities.', 'good'],
       ['Radiation weather crossed — shielding would have argued back.', 'warn'],
     ]);
+    g.contract = { type: 'isotopes', station: station.name, need: 2, title: 'Isotope delivery', desc: 'Bring 2 stable isotopes to any station. The charter office pays for clean cores.', data: 70, salvage: 25 };
     openDock(station);
   } else if (kind === 'rim') {
     const field = g.sector.fields[0];
@@ -401,7 +488,8 @@ function stageShot(kind) {
       ['Hull at 54. The rim bites, but it pays.', 'warn'],
     ]);
     showToast(hud, 'SOLAR WEATHER', 'Storm front on the rim', 'Charged wind is shoving the ship sideways. One more world wakes the beacon.', 60000);
-    setObjective(hud, 'Chart 1 more world, then reach the Heart Beacon. Watch your fuel.');
+    g.flowOn = true; g.streak = 4;
+    setObjective(hud, 'Chart 1 more world, then reach the Heart Beacon. Watch your fuel. Flow active: +15% data until you dock.');
   }
   updateHud(hud, g);
 }

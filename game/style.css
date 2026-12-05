@@ -109,16 +109,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
 /* ---- dock shop ---- */
 .dock-card { text-align: left; }
 .dock-card h2, .dock-card .card-kicker, .dock-card .card-lede { text-align: center; }
-#dock-items { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+#dock-items { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
 .dock-item {
   display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 10px 12px;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 7px 12px;
 }
 .dock-item .grow { flex: 1; }
 .dock-item .name { font-weight: 700; font-size: 14.5px; }
 .dock-item .desc { font-size: 12.5px; color: var(--dim); line-height: 1.4; }
 .dock-item button { padding: 8px 14px; font-size: 13px; white-space: nowrap; }
 .dock-item button:disabled { background: #3a4a5c; color: #93a7ba; cursor: default; filter: none; }
+.dock-item.contract { border-color: rgba(255,196,107,0.55); background: rgba(255,196,107,0.07); }
+.dock-item.contract .name { color: var(--amber, #ffc46b); }
+
+/* Low fuel / hull: the gauge itself starts breathing. */
+@keyframes res-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.res.low .res-fill { animation: res-pulse 0.9s ease-in-out infinite; }
 #btn-undock { display: block; margin: 4px auto 0; }
 
 /* ---- end stats ---- */

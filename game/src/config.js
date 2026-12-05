@@ -30,7 +30,25 @@ export const SCANNER = {
 export const SURVEY = {
   range: 150,                 // stay inside this ring around a world
   seconds: 3.2,               // hold the ring this long to chart it
+  dangerSeconds: 4.8,         // dangerous worlds take longer — and pay more
+  gasSecondsFactor: 1.25,     // giants are slow to read
   driftTolerance: 190,        // faster than this and the survey stalls
+};
+
+// Chart three worlds without docking and the Cartographer's Flow pays a
+// data bonus on every chart until you dock: push one more world, or play safe?
+export const FLOW = {
+  streakNeeded: 3,
+  dataBonus: 0.15,
+};
+
+// Station contracts: a reason to choose this route over that one.
+export const CONTRACTS = {
+  isotopes: { need: 2, data: 70, salvage: 25 },
+  rim:      { data: 55, salvage: 20 },
+  kind:     { data: 45, salvage: 15 },
+  anomaly:  { data: 40, salvage: 30 },
+  rich:     { data: 50, salvage: 20 },
 };
 
 export const REWARDS = {
