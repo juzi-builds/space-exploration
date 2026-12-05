@@ -2,6 +2,7 @@
 // the ship's log of what was found, the objective line, and the minimap.
 
 import { WORLD } from './config.js';
+import { contractTarget } from './contracts.js';
 
 export function grabHud() {
   const el = (id) => document.getElementById(id);
@@ -104,6 +105,13 @@ export function drawMinimap(ctx, game) {
     ctx.beginPath(); ctx.arc(sector.beacon.x * sx, sector.beacon.y * sy, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,196,107,0.6)';
     ctx.beginPath(); ctx.arc(sector.beacon.x * sx, sector.beacon.y * sy, 8, 0, Math.PI * 2); ctx.stroke();
+  }
+  // The contract's next stop, ringed in pink.
+  const cTarget = contractTarget(game.contract, game);
+  if (cTarget) {
+    ctx.strokeStyle = 'rgba(255,179,217,0.95)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cTarget.x * sx, cTarget.y * sy, 7, 0, Math.PI * 2); ctx.stroke();
   }
   // The ship, with its heading.
   ctx.save();

@@ -71,6 +71,31 @@ export function contractDeliverable(contract, game) {
   return !!contract && contract.type === 'isotopes' && game.isotopes >= contract.need;
 }
 
+// Where the contract wants you next, for the edge marker and the minimap:
+// the nearest known world (or station, or anomaly) that would settle it.
+export function contractTarget(contract, game) {
+  if (!contract) return null;
+  const { sector, ship } = game;
+  const nearest = (items) => items
+    .slice()
+    .sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))[0] || null;
+  if (contract.type === 'isotopes') {
+    if (!contractDeliverable(contract, game)) return null;
+    const s = nearest(sector.stations.filter((x) => x.known));
+    return s ? { x: s.x, y: s.y, label: 'DELIVER · ' + s.name } : null;
+  }
+  if (contract.type === 'anomaly') {
+    const a = nearest(sector.anomalies.filter((x) => x.known && !x.resolved));
+    return a ? { x: a.x, y: a.y, label: 'CONTRACT · ANOMALY' } : null;
+  }
+  const worlds = sector.planets.filter((p) => p.known && !p.charted &&
+    (contract.type === 'rim' ? p.ring === 'rim'
+      : contract.type === 'kind' ? p.kind === contract.kind
+      : p.richness >= 1.35));
+  const p = nearest(worlds);
+  return p ? { x: p.x, y: p.y, label: 'CONTRACT · ' + p.name } : null;
+}
+
 export function contractLine(contract, game) {
   if (!contract) return '';
   const pay = ' (+' + contract.data + ' data, +' + contract.salvage + ' salvage)';

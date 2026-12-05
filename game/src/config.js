@@ -15,7 +15,7 @@ export const SHIP = {
   drag: 0.12,                 // gentle space drag: drift is nearly free
   maxSpeed: 460,
   fuelMax: 100,
-  fuelPerSecond: 3.1,         // thrust burn; boost burns triple
+  fuelPerSecond: 3.35,        // thrust burn; boost burns triple
   hullMax: 100,
   gravityStrength: 52000,     // planet pull: slingshots save fuel
   gravityRange: 420,
@@ -29,8 +29,8 @@ export const SCANNER = {
 
 export const SURVEY = {
   range: 150,                 // stay inside this ring around a world
-  seconds: 3.2,               // hold the ring this long to chart it
-  dangerSeconds: 4.8,         // dangerous worlds take longer — and pay more
+  seconds: 3.5,               // hold the ring this long to chart it
+  dangerSeconds: 5.2,         // dangerous worlds take longer — and pay more
   gasSecondsFactor: 1.25,     // giants are slow to read
   driftTolerance: 190,        // faster than this and the survey stalls
 };
@@ -60,8 +60,8 @@ export const REWARDS = {
 };
 
 export const HAZARDS = {
-  asteroidDamage: 9,
-  radiationPerSecond: 2.4,
+  asteroidDamage: 8,
+  radiationPerSecond: 2.1,
   stormWarningSeconds: 6,
   stormSeconds: 14,
   stormPush: 130,

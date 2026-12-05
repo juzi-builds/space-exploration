@@ -59,9 +59,10 @@ export function stepShip(ship, input, planets, dt, events) {
     const d2 = dx * dx + dy * dy;
     const d = Math.sqrt(d2);
     if (d > p.radius + 24 && d < SHIP.gravityRange + p.radius) {
-      const pull = SHIP.gravityStrength / Math.max(d2, 9000);
-      ship.vx += (dx / d) * pull * dt * 60;
-      ship.vy += (dy / d) * pull * dt * 60;
+      // Capped below full thrust: gravity can hold you, never trap you.
+      const pull = Math.min(SHIP.gravityStrength / Math.max(d2, 9000) * 60, 210);
+      ship.vx += (dx / d) * pull * dt;
+      ship.vy += (dy / d) * pull * dt;
     }
     // Soft landing gear: the hull kisses the atmosphere instead of crashing.
     if (d < p.radius + SHIP.radius) {

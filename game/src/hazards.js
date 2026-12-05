@@ -45,8 +45,10 @@ export function applyHazards(ship, sector, weather, dt, events) {
         ship.y = rock.y + (dy / d) * touch;
         ship.vx = rock.vx + (dx / d) * impact * 0.55;
         ship.vy = rock.vy + (dy / d) * impact * 0.55;
-        if (impact > 60) {
-          ship.hull = Math.max(0, ship.hull - HAZARDS.asteroidDamage * factor);
+        // Slow hands pass safely; fast hands pay in proportion to the hit.
+        if (impact > 85) {
+          const dmg = HAZARDS.asteroidDamage * (0.6 + impact / 300) * factor;
+          ship.hull = Math.max(0, ship.hull - dmg);
           events.push({ type: 'asteroid-hit', x: ship.x, y: ship.y });
         }
       }

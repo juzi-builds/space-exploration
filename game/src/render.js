@@ -6,6 +6,7 @@ import { WORLD } from './config.js';
 import { mulberry32, range } from './random.js';
 import { pingRadius } from './scanner.js';
 import { drawParticles } from './particles.js';
+import { contractTarget } from './contracts.js';
 
 export function createCamera() { return { x: 0, y: 0 }; }
 
@@ -495,6 +496,8 @@ export function drawScene(ctx, state, w, h) {
   const station = sector.stations.filter((s) => s.known)
     .sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))[0];
   if (station && ship.fuel < ship.fuelMax * 0.45) drawEdgeMarker(ctx, cam, ship, station, station.name, '#7ef0d4', w, h);
+  const cTarget = contractTarget(state.contract, state);
+  if (cTarget) drawEdgeMarker(ctx, cam, ship, cTarget, cTarget.label, '#ffb3d9', w, h);
   if (sector.beacon.known || charted >= 12) drawEdgeMarker(ctx, cam, ship, sector.beacon, 'HEART BEACON', '#ffc46b', w, h);
 
   if (weather.stormLeft > 0) {
