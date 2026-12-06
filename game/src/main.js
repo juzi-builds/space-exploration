@@ -27,6 +27,7 @@ import { createWeather, stepWeather, applyHazards } from './hazards.js';
 import { createParticles, spawnExhaust, spawnBurst, spawnPulse, spawnSurveySparks, stepParticles } from './particles.js';
 import { createCamera, updateCamera, buildStarfield, drawScene } from './render.js';
 import { createChart, recordCharting, constellationProgress, triangulateHiddenWorld } from './constellations.js';
+import { createTutorial, tutorialHint } from './tutorial.js';
 import { grabHud, updateHud, setObjective, logEntry, showPrompt, showToast, drawMinimap, formatClock } from './hud.js';
 import { createAudio } from './audio.js';
 
@@ -40,6 +41,7 @@ const audio = createAudio();
 const params = new URLSearchParams(location.search);
 const shotMode = params.get('shot');
 const startSeed = Number(params.get('seed')) || 7;
+let currentSeed = startSeed;
 
 let game = null;
 
@@ -78,6 +80,8 @@ function newGame(seed, charter = selectedCharter) {
     charted: 0,
     marker: null,
     dockedAt: null,
+    dockedOnce: false,
+    tutorial: createTutorial(),
     contract: null,
     streak: 0,
     flowOn: false,
@@ -87,6 +91,8 @@ function newGame(seed, charter = selectedCharter) {
     beaconAnnounced: false,
     lowFuelWarned: false,
   };
+  game.tutorial.homeX = sector.home.x;
+  game.tutorial.homeY = sector.home.y;
   game.cam.x = ship.x - canvas.width / 2;
   game.cam.y = ship.y - canvas.height / 2;
   hud.log.innerHTML = '';
@@ -122,12 +128,44 @@ function endCharter(won, headline, lede) {
     stat(game.data, 'DATA CORES') +
     stat(game.isotopes, 'ISOTOPES') +
     stat(score, 'CHARTER SCORE');
+  const grade = gradeFor(score, game.goal, won);
+  const prevBest = loadBest(game.charter.id);
+  const newBest = score > prevBest;
+  if (newBest) saveBest(game.charter.id, score);
+  document.getElementById('end-grade').innerHTML =
+    '<span class="grade-letter grade-' + grade.letter + '">' + grade.letter + '</span>' +
+    '<span class="grade-text">' + grade.verdict + (newBest ? ' <b>New charter best!</b>' : prevBest ? ' Charter best: ' + prevBest + '.' : '') + '</span>';
   document.getElementById('end-atlas').innerHTML = buildAtlas(score, won);
   document.getElementById('overlay-end').classList.remove('hidden');
   logEntry(hud, '<b>' + headline + '</b> Final score ' + score + '.', won ? 'good' : 'warn', clockText());
 }
 
 function stat(v, k) { return '<div class="stat"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>'; }
+
+// The charter office grades every survey. S is a legend; D is a warning.
+function gradeFor(score, goal, won) {
+  if (won && score >= goal * 150) return { letter: 'S', verdict: 'Legendary survey. The office frames this one.' };
+  if (score >= goal * 120) return { letter: 'A', verdict: 'A masterful charter — the rim barely touched you.' };
+  if (score >= goal * 90) return { letter: 'B', verdict: 'A strong survey, cleanly flown.' };
+  if (score >= goal * 60) return { letter: 'C', verdict: 'The charter is honoured. The rim kept some secrets.' };
+  return { letter: 'D', verdict: 'A thin chart. The next cartographer inherits your warnings.' };
+}
+
+// Best score per charter, kept on this machine between flights.
+function loadBest(charterId) {
+  try { return Number(localStorage.getItem('sc-best-' + charterId)) || 0; } catch (e) { return 0; }
+}
+function saveBest(charterId, score) {
+  try { localStorage.setItem('sc-best-' + charterId, String(score)); } catch (e) { /* private mode */ }
+}
+function refreshBestLabels() {
+  charterButtons.forEach((b) => {
+    let span = b.querySelector('.best');
+    if (!span) { span = document.createElement('span'); span.className = 'best'; b.appendChild(span); }
+    const best = loadBest(b.dataset.charter);
+    span.textContent = best ? 'BEST ' + best : '';
+  });
+}
 
 // The atlas: every world you charted, in the order you found it, the figures
 // they drew, and where the score came from. The charter's paper trail.
@@ -243,6 +281,7 @@ function describeReveal(revealed) {
 function openDock(station) {
   game.state = 'docked';
   game.dockedAt = station;
+  game.dockedOnce = true;
   if (game.flowOn) logEntry(hud, 'Docked — the Cartographer\'s Flow rests. Three fresh charts will wake it again.', '', clockText());
   game.streak = 0;
   game.flowOn = false;
@@ -428,7 +467,8 @@ function stepGame(dt) {
   } else if (surveyTarget) {
     showPrompt(hud, game.survey.stalled ? 'Too fast to survey — bleed speed inside the ring' : 'Surveying ' + surveyTarget.name + '… hold the ring');
   } else {
-    showPrompt(hud, null);
+    const hint = tutorialHint(game);
+    showPrompt(hud, hint ? '<span class="tut">FIRST FLIGHT</span> ' + hint : null);
   }
 
   stepParticles(game.particles, dt);
@@ -493,7 +533,9 @@ function stageShot(kind) {
     chartSome(4, [farStar, velara, midWorld, hero]);
     g.shotHero = hero;
     fireScan(g.scanner, g.ship, g.sector);
-    g.scanner.pingAge = 0.45;
+    g.scanner.pingAge = 0.22;
+    g.ship.thrusting = true; g.ship.boosting = true;
+    for (let i = 0; i < 26; i++) spawnExhaust(g.particles, g.ship, 0.05);
     g.marker = { x: neighbour.x, y: neighbour.y };
     seedLog([
       ['<b>Constellation complete:</b> The Lantern (+40 data). Triangulation marks <b>' + neighbour.name + '</b> rich, to the east.', 'good'],
@@ -614,7 +656,7 @@ function pickCharter(id) {
   charterButtons.forEach((b) => b.classList.toggle('selected', b.dataset.charter === selectedCharter.id));
   document.getElementById('card-lede').textContent =
     'Your charter lasts ' + Math.round(selectedCharter.seconds / 60) + ' minutes. Burn fuel wisely, ride the gravity of worlds you pass, scan the dark for what it hides, and chart ' + selectedCharter.goal + ' planets before the Heart Beacon goes dark.';
-  newGame(startSeed, selectedCharter);
+  newGame(currentSeed, selectedCharter);
 }
 charterButtons.forEach((b) => b.addEventListener('click', () => { if (game.state === 'title') pickCharter(b.dataset.charter); }));
 
@@ -623,8 +665,24 @@ document.getElementById('btn-undock').addEventListener('click', closeDock);
 function backToTitle() {
   document.getElementById('overlay-end').classList.add('hidden');
   document.getElementById('overlay-title').classList.remove('hidden');
-  newGame((Math.random() * 1e9) | 0, selectedCharter);
+  currentSeed = (Math.random() * 1e9) | 0;
+  showSeedLabel();
+  refreshBestLabels();
+  newGame(currentSeed, selectedCharter);
 }
+
+// The sector's seed, shown on the title card: same seed, same sector —
+// and one shared sector a day for everyone who flies Today's.
+function showSeedLabel() {
+  document.getElementById('seed-label').textContent = 'Sector Kestrel-9 · seed ' + currentSeed;
+}
+document.getElementById('btn-daily').addEventListener('click', () => {
+  if (game.state !== 'title') return;
+  const now = new Date();
+  currentSeed = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+  showSeedLabel();
+  newGame(currentSeed, selectedCharter);
+});
 document.getElementById('btn-restart').addEventListener('click', backToTitle);
 document.getElementById('btn-resume').addEventListener('click', () => togglePause(false));
 document.getElementById('btn-scan').addEventListener('click', () => { input.scanPressed = true; });
@@ -635,8 +693,11 @@ function togglePause(on) {
   else if (!on && game.state === 'paused') { game.state = 'playing'; document.getElementById('overlay-pause').classList.add('hidden'); }
 }
 
-newGame(startSeed);
+refreshBestLabels();
+showSeedLabel();
+newGame(currentSeed);
 if (shotMode) {
+  game.tutorial.step = 'done';
   game.state = 'playing';
   document.getElementById('overlay-title').classList.add('hidden');
   stageShot(shotMode);

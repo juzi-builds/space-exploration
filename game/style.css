@@ -53,6 +53,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
 .log-entry.good { border-color: var(--amber); }
 .log-entry .when { color: var(--dim); font-family: monospace; font-size: 10.5px; margin-right: 5px; }
 
+#vignette {
+  position: fixed; inset: 0; z-index: 3; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(2,6,16,0.5) 100%);
+}
+.tut { color: var(--amber); font-size: 10px; letter-spacing: 2px; font-weight: 800; margin-right: 6px; }
+.seed-row { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--dim); }
+#btn-daily {
+  background: rgba(255,255,255,0.04); border: 1px solid var(--panel-edge); border-radius: 999px;
+  color: var(--teal); font-size: 11px; letter-spacing: 1px; padding: 5px 12px; cursor: pointer;
+}
+#btn-daily:hover { border-color: var(--teal); }
+.charter-btn .best { color: var(--amber); font-family: monospace; font-size: 10px; min-height: 12px; }
+#end-grade { display: flex; align-items: center; gap: 14px; margin: 14px 0 4px; text-align: left; }
+.grade-letter {
+  font-size: 44px; font-weight: 900; line-height: 1; width: 58px; height: 58px; flex: none;
+  display: flex; align-items: center; justify-content: center; border-radius: 12px;
+  border: 2px solid var(--amber); color: var(--amber); background: rgba(255,196,107,0.08);
+}
+.grade-A { border-color: var(--teal); color: var(--teal); background: rgba(126,240,212,0.08); }
+.grade-B { border-color: #9fd8ff; color: #9fd8ff; background: rgba(159,216,255,0.08); }
+.grade-C, .grade-D { border-color: var(--dim); color: var(--dim); background: rgba(255,255,255,0.04); }
+.grade-text { font-size: 13.5px; color: #dceeff; line-height: 1.45; }
+
 /* ---- context prompt + discovery toast ---- */
 #prompt {
   position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%); z-index: 6;
