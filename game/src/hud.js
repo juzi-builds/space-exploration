@@ -85,6 +85,16 @@ export function drawMinimap(ctx, game) {
     ctx.fillStyle = 'hsla(' + neb.hue + ', 80%, 55%, 0.16)';
     ctx.beginPath(); ctx.arc(neb.x * sx, neb.y * sy, neb.radius * sx, 0, Math.PI * 2); ctx.fill();
   }
+  // The chart so far: constellation lines across the whole sector.
+  if (game.chart && game.chart.order.length > 1) {
+    ctx.strokeStyle = 'rgba(255,196,107,0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    game.chart.order.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x * sx, p.y * sy); else ctx.lineTo(p.x * sx, p.y * sy);
+    });
+    ctx.stroke();
+  }
   for (const p of sector.planets) {
     if (!p.known) continue;
     ctx.fillStyle = p.charted ? '#7ef0d4' : p.hint === 'danger' ? '#ff8fa3' : p.hint === 'rich' ? '#ffc46b' : '#cfe4f5';

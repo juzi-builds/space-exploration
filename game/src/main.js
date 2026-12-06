@@ -12,6 +12,7 @@ import { offerContract, contractMetByDiscovery, contractMetByAnomaly, contractDe
 import { createWeather, stepWeather, applyHazards } from './hazards.js';
 import { createParticles, spawnExhaust, spawnBurst, spawnPulse, spawnSurveySparks, stepParticles } from './particles.js';
 import { createCamera, updateCamera, buildStarfield, drawScene } from './render.js';
+import { createChart, recordCharting, constellationProgress, triangulateHiddenWorld } from './constellations.js';
 import { grabHud, updateHud, setObjective, logEntry, showPrompt, showToast, drawMinimap, formatClock } from './hud.js';
 import { createAudio } from './audio.js';
 
@@ -44,6 +45,7 @@ function newGame(seed) {
     ship,
     scanner: createScanner(),
     survey: createSurvey(),
+    chart: createChart(),
     weather: createWeather(),
     particles: createParticles(),
     cam: createCamera(),
@@ -134,10 +136,23 @@ function applyDiscovery(d) {
   spawnBurst(game.particles, d.planet.x, d.planet.y, d.planet.hue, 42);
   spawnPulse(game.particles, d.planet.x, d.planet.y, d.planet.hue, d.planet.radius + 8);
   d.planet.flashAt = game.time;
+  // The chart grows a star; every fourth star completes a constellation.
+  const figure = recordCharting(game.chart, d.planet);
+  let figureLine = '';
+  if (figure) {
+    game.data += figure.bonus;
+    audio.reveal();
+    for (const star of figure.stars) spawnPulse(game.particles, star.x, star.y, 45, star.radius + 10);
+    const found = triangulateHiddenWorld(game.sector, d.planet);
+    figureLine = ' Constellation ' + figure.name + ' complete (+' + figure.bonus + ' data)' +
+      (found ? ' — its lines triangulate ' + found.name + ' to the ' + compassWord(found.x - d.planet.x, found.y - d.planet.y) + '.' : '.');
+    logEntry(hud, '<b>Constellation complete:</b> ' + figure.name + ' (+' + figure.bonus + ' data).' +
+      (found ? ' Triangulation marks <b>' + found.name + '</b> on your chart.' : ''), 'good', clockText());
+  }
   const gains = ['+' + (d.data + flowBonus) + ' data' + (flowBonus ? ' (Flow +' + flowBonus + ')' : '')];
   if (d.salvage) gains.push('+' + d.salvage + ' salvage');
   if (d.isotopes) gains.push('+' + d.isotopes + ' isotope');
-  showToast(hud, 'WORLD CHARTED · ' + game.charted + ' OF 12', d.title, d.body + ' ' + gains.join(' · ') + '.');
+  showToast(hud, figure ? 'CONSTELLATION COMPLETE · ' + game.charted + ' OF 12' : 'WORLD CHARTED · ' + game.charted + ' OF 12', d.title, d.body + ' ' + gains.join(' · ') + '.' + figureLine);
   logEntry(hud, '<b>' + d.title + '</b> charted (' + gains.join(', ') + '). ' + d.secretText, 'good', clockText());
   if (!game.flowOn && game.streak >= FLOW.streakNeeded) {
     game.flowOn = true;
@@ -159,8 +174,10 @@ function refreshObjective() {
     setObjective(hud, 'Reach the Heart Beacon — ' + Math.round(Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y)) + ' away. Watch your fuel.');
   } else {
     const flow = game.flowOn ? ' Flow active: +' + Math.round(FLOW.dataBonus * 100) + '% data until you dock.' : '';
+    const prog = constellationProgress(game.chart);
+    const figure = prog ? ' Constellation ' + prog.name + ': ' + prog.have + '/' + prog.need + ' stars.' : '';
     const contract = contractLine(game.contract, game);
-    setObjective(hud, 'Chart ' + (WORLD.chartGoal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.' + flow + (contract ? ' ' + contract : ''));
+    setObjective(hud, 'Chart ' + (WORLD.chartGoal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.' + figure + flow + (contract ? ' ' + contract : ''));
   }
 }
 
@@ -170,6 +187,10 @@ function describeReveal(revealed) {
     return;
   }
   audio.reveal();
+  // The scan answers on the glass: every new contact pulses where it sits.
+  for (const r of revealed) {
+    spawnPulse(game.particles, r.item.x, r.item.y, r.kind === 'anomaly' ? 340 : r.kind === 'beacon' ? 45 : 160, 14);
+  }
   const parts = revealed.map((r) => {
     if (r.kind === 'planet') return '<b>' + r.item.name + '</b>' + (r.item.hint === 'rich' ? ' (rich)' : r.item.hint === 'danger' ? ' (dangerous)' : '');
     if (r.kind === 'station') return '<b>' + r.item.name + '</b> (station)';
@@ -394,15 +415,20 @@ function stepGame(dt) {
 // ---- screenshot staging: real renders of this same code, posed mid-charter ----
 function stageShot(kind) {
   const g = game;
-  const chartSome = (n) => {
-    let done = 0;
-    for (const p of g.sector.planets) {
-      if (done >= n) break;
-      if (Math.hypot(p.x - g.ship.x, p.y - g.ship.y) < 500) continue;
-      p.charted = true; p.known = true; done++;
-    }
-    g.charted = n;
+  // Charts n worlds in a chosen order, so the constellation lines in the
+  // frame tell the story: preferred worlds first, then the nearest others.
+  const chartSome = (n, preferred = [], exclude = []) => {
+    const chosen = [];
+    for (const p of preferred) if (p && chosen.length < n && !chosen.includes(p)) chosen.push(p);
+    const rest = g.sector.planets.filter((p) => !chosen.includes(p) && !exclude.includes(p))
+      .sort((a, b) => Math.hypot(a.x - g.ship.x, a.y - g.ship.y) - Math.hypot(b.x - g.ship.x, b.y - g.ship.y));
+    for (const p of rest) { if (chosen.length >= n) break; chosen.push(p); }
+    for (const p of chosen) { p.charted = true; p.known = true; g.chart.order.push(p); }
+    g.charted = chosen.length;
+    return chosen;
   };
+  const place = (p, x, y, radius) => { p.x = x; p.y = y; if (radius) p.radius = radius; p.known = true; return p; };
+  const spare = (exclude) => g.sector.planets.find((p) => !exclude.includes(p) && !p.charted);
   const seedLog = (entries) => { for (const [html, kind] of [...entries].reverse()) logEntry(hud, html, kind, formatClock(g.timeLeft)); };
   const pin = (x, y, vx, vy, angle) => {
     g.ship.x = x; g.ship.y = y; g.ship.vx = vx; g.ship.vy = vy; g.ship.angle = angle;
@@ -412,56 +438,80 @@ function stageShot(kind) {
   if (kind === 'cover') {
     const hero = g.sector.planets.find((p) => p.rings && p.richness > 1.2) || g.sector.planets[3];
     hero.known = true; hero.hint = 'rich'; hero.radius = 82; hero.rings = true; hero.moons = 3;
-    const neighbour = g.sector.planets.filter((p) => p !== hero)
-      .sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0];
-    neighbour.known = true; neighbour.hint = 'fair';
+    // Compose the frame: four charted worlds complete The Lantern across it,
+    // the next target waits at the right, a station below the toast's reach.
+    const used = [hero];
+    const velara = place(spare(used), hero.x - 385, hero.y + 255, 42); used.push(velara);
+    const midWorld = place(spare(used), hero.x + 150, hero.y + 320, 36); used.push(midWorld);
+    const farStar = place(spare(used), hero.x - 300, hero.y - 172, 34); used.push(farStar);
+    const neighbour = place(spare(used), hero.x + 425, hero.y + 30, 46); neighbour.richness = 1.8; neighbour.hint = 'rich'; used.push(neighbour);
+    const station = g.sector.stations[0];
+    station.x = hero.x - 90; station.y = hero.y + 395; station.known = true;
     g.ship.fuel = 64; g.ship.hull = 88;
     pin(hero.x + 235, hero.y + 105, -125, -62, -2.68);
-    g.data = 412; g.salvage = 86; g.isotopes = 3; g.timeLeft = 312;
-    chartSome(5);
+    g.data = 452; g.salvage = 86; g.isotopes = 3; g.timeLeft = 312;
+    chartSome(4, [farStar, velara, midWorld, hero]);
+    g.shotHero = hero;
     fireScan(g.scanner, g.ship, g.sector);
     g.scanner.pingAge = 0.45;
     g.marker = { x: neighbour.x, y: neighbour.y };
     seedLog([
-      ['<b>' + hero.name + '</b> resolves rich on the scan — rings, moons, and a data signature like a struck bell.', 'good'],
+      ['<b>Constellation complete:</b> The Lantern (+40 data). Triangulation marks <b>' + neighbour.name + '</b> rich, to the east.', 'good'],
+      ['<b>' + hero.name + '</b> charted (+128 data, +22 salvage). Crystal forests ring when the wind turns.', 'good'],
       ['Signal triangulation reveals a derelict to the north-east. Marked.', ''],
       ['<b>Velara</b> charted (+74 data, +18 salvage). The forests lean toward sunrise.', 'good'],
-      ['Fuel under a quarter tank earlier — topped up at Kestrel Station.', 'warn'],
       ['Opening scan resolves 6 contacts. The rim pays best.', ''],
     ]);
-    showToast(hud, 'WORLD CHARTED · 5 OF 12', hero.name + ', the Lantern', 'Crystal world — forests that ring when the wind turns. +128 data · +22 salvage · +1 isotope.', 60000);
-    g.contract = { type: 'isotopes', station: 'Kestrel Station', need: 2, title: 'Isotope delivery', desc: 'Bring 2 stable isotopes to any station.', data: 70, salvage: 25 };
-    setObjective(hud, 'Chart 7 more worlds, then reach the Heart Beacon. The far rim pays best. Contract ready: deliver 2 isotopes at any station (+70 data, +25 salvage).');
+    showToast(hud, 'CONSTELLATION COMPLETE · 4 OF 12', hero.name + ', the Lantern', 'Crystal world — forests that ring when the wind turns. +128 data · +22 salvage. Constellation The Lantern complete (+40 data) — its lines triangulate ' + neighbour.name + ', rich and east.', 60000);
+    g.contract = { type: 'isotopes', station: station.name, need: 2, title: 'Isotope delivery', desc: 'Bring 2 stable isotopes to any station.', data: 70, salvage: 25 };
+    setObjective(hud, 'Chart 8 more worlds, then reach the Heart Beacon. The far rim pays best. Constellation The Kestrel: 0/4 stars. Contract ready: deliver 2 isotopes at any station (+70 data, +25 salvage).');
   } else if (kind === 'survey') {
     const hero = g.sector.planets.find((p) => p.kind === 'crystal') || g.sector.planets[5];
     hero.known = true; hero.hint = 'rich'; hero.radius = 68; hero.moons = 2;
+    // Fill the frame: two finished constellations behind, the ninth world
+    // under the beam, an anomaly waiting below.
+    const used = [hero];
+    const west = place(spare(used), hero.x - 450, hero.y - 170, 40); used.push(west);
+    const south = place(spare(used), hero.x - 330, hero.y + 275, 34); used.push(south);
+    const north = place(spare(used), hero.x + 120, hero.y - 238, 30); north.hint = 'rich'; used.push(north);
+    const east = place(spare(used), hero.x + 210, hero.y + 300, 38); used.push(east);
+    const anomaly = g.sector.anomalies[0];
+    anomaly.x = hero.x + 40; anomaly.y = hero.y + 352; anomaly.known = true;
     g.ship.fuel = 47; g.ship.hull = 76;
     pin(hero.x - hero.radius - 95, hero.y + 26, 30, 6, 0.12);
     g.data = 688; g.salvage = 54; g.isotopes = 5; g.timeLeft = 204;
-    chartSome(8);
+    chartSome(8, [west, south, east, north], [hero]);
     g.survey.target = hero; g.survey.progress = 0.66; g.survey.stalled = false;
     seedLog([
       ['Holding the survey ring at <b>' + hero.name + '</b> — crystal forests chiming through the hull.', ''],
+      ['<b>Constellation complete:</b> The Kestrel (+40 data). One figure left: The Sextant.', 'good'],
       ['<b>Threnis</b> charted (+96 data). A buried ocean knocks under the ice.', 'good'],
       ['Wideband scanner fitted at Lantern Depot. The dark gives up secrets sooner.', 'good'],
       ['Asteroid strike — hull at 76. Slow down in the fields.', 'warn'],
     ]);
     showPrompt(hud, 'Surveying ' + hero.name + '… hold the ring');
-    setObjective(hud, 'Chart 4 more worlds, then reach the Heart Beacon. The far rim pays best.');
+    setObjective(hud, 'Chart 4 more worlds, then reach the Heart Beacon. The far rim pays best. Constellation The Sextant: 0/4 stars.');
   } else if (kind === 'dock') {
     const station = g.sector.stations[0];
     station.known = true;
+    // A charted world and its constellation lines stay visible beside the
+    // dock panel: the route you flew, and the one you are about to buy.
+    const used = [];
+    const west = place(spare(used), station.x - 470, station.y - 60, 48); west.rings = true; used.push(west);
+    const south = place(spare(used), station.x - 300, station.y + 320, 34); used.push(south);
+    const north = place(spare(used), station.x - 520, station.y - 212, 30); used.push(north);
     g.ship.x = station.x + 70; g.ship.y = station.y + 30;
     g.ship.fuel = 38; g.ship.hull = 64;
     g.data = 530; g.salvage = 132; g.isotopes = 4; g.timeLeft = 268;
     g.ship.upgrades.tank = 1; g.ship.upgrades.scanner = 1;
-    chartSome(7);
+    chartSome(7, [north, west, south]);
     seedLog([
       ['Docked at <b>' + station.name + '</b>. Rim salvage spends well here.', 'good'],
       ['<b>Draune</b> charted (+141 data, +26 salvage). Glass dunes, buried cities.', 'good'],
       ['Radiation weather crossed — shielding would have argued back.', 'warn'],
     ]);
     g.contract = { type: 'isotopes', station: station.name, need: 2, title: 'Isotope delivery', desc: 'Bring 2 stable isotopes to any station. The charter office pays for clean cores.', data: 70, salvage: 25 };
+    setObjective(hud, 'Chart 5 more worlds, then reach the Heart Beacon. Constellation The Kestrel: 3/4 stars — one more world completes it.');
     openDock(station);
   } else if (kind === 'rim') {
     const field = g.sector.fields[0];
@@ -469,27 +519,32 @@ function stageShot(kind) {
     pin(field.x - 120, field.y + 60, 150, -70, -0.42);
     g.ship.upgrades.shield = 1;
     g.data = 940; g.salvage = 61; g.isotopes = 7; g.timeLeft = 96;
-    chartSome(11);
+    // Eleven stars drawn, the twelfth in reach, and the beacon itself in
+    // frame: the whole charter in one picture.
+    const used = [];
+    const rimWorld = place(spare(used), g.ship.x - 430, g.ship.y - 150, 58);
+    rimWorld.danger = true; rimWorld.hint = 'danger'; used.push(rimWorld);
+    const starA = place(spare(used), g.ship.x - 390, g.ship.y + 250, 36); used.push(starA);
+    const starB = place(spare(used), g.ship.x - 120, g.ship.y + 268, 30); used.push(starB);
+    const starC = place(spare(used), g.ship.x + 230, g.ship.y + 238, 34); used.push(starC);
+    chartSome(11, [starA, starB, starC], [rimWorld]);
     const anomaly = g.sector.anomalies[0];
     anomaly.known = true;
-    anomaly.x = g.ship.x + 330; anomaly.y = g.ship.y - 190;
-    const rimWorld = g.sector.planets.filter((p) => !p.charted)
-      .sort((a, b) => Math.hypot(a.x - g.ship.x, a.y - g.ship.y) - Math.hypot(b.x - g.ship.x, b.y - g.ship.y))[0];
-    rimWorld.x = g.ship.x - 430; rimWorld.y = g.ship.y - 150;
-    rimWorld.known = true; rimWorld.hint = 'danger'; rimWorld.radius = 58;
+    anomaly.x = g.ship.x + 120; anomaly.y = g.ship.y + 215;
+    g.sector.beacon.x = g.ship.x + 310; g.sector.beacon.y = g.ship.y - 55;
     g.sector.beacon.known = true;
     g.weather.stormLeft = 9; g.weather.pushAngle = 2.4;
     fireScan(g.scanner, g.ship, g.sector);
     g.scanner.pingAge = 0.3;
     seedLog([
-      ['<b>Eleven worlds charted.</b> One more wakes the Heart Beacon — it is marked, far rim.', 'good'],
+      ['<b>Eleven worlds charted.</b> One more completes The Sextant and wakes the Heart Beacon.', 'good'],
       ['Solar storm in progress — short burns, steady hand.', 'warn'],
       ['Anomaly resolved: a derelict survey ship, her charts intact (+48 salvage).', 'good'],
       ['Hull at 54. The rim bites, but it pays.', 'warn'],
     ]);
-    showToast(hud, 'SOLAR WEATHER', 'Storm front on the rim', 'Charged wind is shoving the ship sideways. One more world wakes the beacon.', 60000);
+    showToast(hud, 'SOLAR WEATHER', 'Storm front on the rim', 'Charged wind is shoving the ship sideways. One more world completes The Sextant and wakes the beacon.', 60000);
     g.flowOn = true; g.streak = 4;
-    setObjective(hud, 'Chart 1 more world, then reach the Heart Beacon. Watch your fuel. Flow active: +15% data until you dock.');
+    setObjective(hud, 'Chart 1 more world, then reach the Heart Beacon. Constellation The Sextant: 3/4 stars. Watch your fuel. Flow active: +15% data until you dock.');
   }
   updateHud(hud, g);
 }
@@ -551,6 +606,7 @@ function frame(now) {
       updateCamera(game.cam, game.ship, canvas.width, canvas.height, 1);
     }
     if (shotMode === 'cover' && game.scanner.pingAge > 1.4) { game.scanner.cooldown = 0; fireScan(game.scanner, game.ship, game.sector); }
+    if (shotMode === 'cover' && game.shotHero) game.shotHero.flashAt = game.time - 0.3;
     if (shotMode === 'survey' && game.survey.target) { game.survey.progress = 0.66; game.survey.stalled = false; spawnSurveySparks(game.particles, game.ship, game.survey.target); }
   }
 

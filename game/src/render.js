@@ -7,6 +7,7 @@ import { mulberry32, range } from './random.js';
 import { pingRadius } from './scanner.js';
 import { drawParticles } from './particles.js';
 import { contractTarget } from './contracts.js';
+import { chartSegments } from './constellations.js';
 
 export function createCamera() { return { x: 0, y: 0 }; }
 
@@ -67,6 +68,53 @@ function drawNebula(ctx, neb, cam, time) {
   ctx.beginPath();
   ctx.arc(x, y, neb.radius * pulse, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// The chart, drawn: gold lines join the worlds of each completed
+// constellation, a dashed teal thread joins the one still being drawn, and
+// every charted world carries a small ringed star-node. Your route becomes
+// a figure in the sky — and the next star is always a decision.
+function drawChartLines(ctx, state, cam, time) {
+  if (!state.chart || state.chart.order.length < 2) return;
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  for (const seg of chartSegments(state.chart)) {
+    if (seg.stars.length < 2) continue;
+    ctx.save();
+    ctx.strokeStyle = seg.complete ? 'rgba(255,196,107,0.75)' : 'rgba(126,240,212,0.55)';
+    ctx.lineWidth = seg.complete ? 2.4 : 1.8;
+    ctx.shadowColor = seg.complete ? 'rgba(255,196,107,0.8)' : 'rgba(126,240,212,0.7)';
+    ctx.shadowBlur = 7;
+    if (!seg.complete) ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    seg.stars.forEach((p, i) => {
+      const x = p.x - cam.x, y = p.y - cam.y;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+    // Star-nodes at each charted world of the figure.
+    for (const p of seg.stars) {
+      const x = p.x - cam.x, y = p.y - cam.y;
+      if (x < -40 || y < -40 || x > w + 40 || y > h + 40) continue;
+      const tw = 0.75 + 0.25 * Math.sin(time * 2.4 + p.phase * 3);
+      ctx.strokeStyle = seg.complete ? 'rgba(255,214,140,' + tw + ')' : 'rgba(126,240,212,' + tw + ')';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(x, y, p.radius + 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = seg.complete ? '#ffd68c' : '#7ef0d4';
+      ctx.beginPath(); ctx.arc(x, y - p.radius - 9, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // A completed figure signs its name beside its first star.
+    if (seg.complete && seg.name) {
+      const p0 = seg.stars[0];
+      const x = p0.x - cam.x, y = p0.y - cam.y;
+      if (x > -80 && y > -80 && x < w + 80 && y < h + 80) {
+        ctx.fillStyle = 'rgba(255,214,140,0.9)';
+        ctx.font = '700 11px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('✦ ' + seg.name.toUpperCase(), x, y + p0.radius + 26);
+      }
+    }
+  }
 }
 
 function drawPlanet(ctx, p, cam, time, isTarget) {
@@ -188,7 +236,23 @@ function drawPlanet(ctx, p, cam, time, isTarget) {
   shade.addColorStop(1, 'rgba(0,0,10,0.55)');
   ctx.fillStyle = shade;
   ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  // Night-side lights: inhabited worlds glow where the sun has left.
+  if (p.kind === 'lush' || p.kind === 'desert' || p.kind === 'ocean') {
+    ctx.fillStyle = 'rgba(255,214,140,0.85)';
+    for (let i = 0; i < 9; i++) {
+      const a = p.phase * 2 + i * 0.83;
+      const lx = x + Math.cos(a) * r * (0.35 + (i % 3) * 0.18) + r * 0.3;
+      const ly = y + Math.sin(a * 1.4) * r * 0.45 + r * 0.22;
+      if (Math.hypot(lx - x, ly - y) > r * 0.92) continue;
+      ctx.beginPath(); ctx.arc(lx, ly, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   ctx.restore();
+
+  // Rim light on the sunward limb, so the sphere reads at a glance.
+  ctx.strokeStyle = 'hsla(' + p.hue + ', 92%, 86%, 0.6)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(x, y, r - 1, Math.PI * 0.85, Math.PI * 1.75); ctx.stroke();
 
   if (p.rings) {
     ctx.save();
@@ -295,6 +359,13 @@ function drawBeacon(ctx, beacon, cam, time, unlocked) {
   ctx.fillStyle = beam;
   ctx.fillRect(x - 7, y - 260, 14, 320);
   const pulse = 1 + Math.sin(time * 2.4) * 0.12;
+  // The beacon calls in widening rings, so home is visible across the rim.
+  for (let i = 0; i < 2; i++) {
+    const rr = 34 + ((time * 46 + i * 55) % 110);
+    ctx.strokeStyle = 'rgba(255,196,107,' + (0.5 * (1 - (rr - 34) / 110)) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
+  }
   ctx.strokeStyle = unlocked ? '#ffc46b' : 'rgba(255,196,107,0.45)';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(x, y, 30 * pulse, 0, Math.PI * 2); ctx.stroke();
@@ -366,9 +437,19 @@ export function drawShip(ctx, ship, cam, time) {
     ctx.setLineDash([]);
   }
 
+  // Engine glow: thrust you can see before the flame even draws.
+  if (ship.thrusting) {
+    const eg = ctx.createRadialGradient(x, y, 4, x, y, 42);
+    eg.addColorStop(0, ship.boosting ? 'rgba(150,240,255,0.4)' : 'rgba(255,205,120,0.35)');
+    eg.addColorStop(1, 'rgba(255,205,120,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.arc(x, y, 42, 0, Math.PI * 2); ctx.fill();
+  }
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ship.angle);
+  ctx.scale(1.24, 1.24);
   if (ship.thrusting) {
     const flame = 16 + Math.sin(time * 40) * 4 + (ship.boosting ? 12 : 0);
     const fg = ctx.createLinearGradient(-12, 0, -12 - flame, 0);
@@ -393,7 +474,7 @@ export function drawShip(ctx, ship, cam, time) {
   if (ship.upgrades.shield > 0) {
     ctx.strokeStyle = 'rgba(126,240,212,' + (0.35 + 0.15 * Math.sin(time * 3)) + ')';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 31, 0, Math.PI * 2); ctx.stroke();
   }
 }
 
@@ -428,6 +509,7 @@ export function drawScene(ctx, state, w, h) {
     : state.cam;
   drawStarfield(ctx, stars, cam, w, h, time);
   for (const neb of sector.nebulae) drawNebula(ctx, neb, cam, time);
+  drawChartLines(ctx, state, cam, time);
 
   // Sector boundary.
   ctx.strokeStyle = 'rgba(126,240,212,0.18)';
@@ -461,10 +543,30 @@ export function drawScene(ctx, state, w, h) {
   drawBeacon(ctx, sector.beacon, cam, time, charted >= 12);
   for (const p of sector.planets) drawPlanet(ctx, p, cam, time, survey.target === p);
 
-  // Survey ring filling around its world.
+  // Survey ring filling around its world, with a beam that answers.
   if (survey.target) {
     const p = survey.target;
     const x = p.x - cam.x, y = p.y - cam.y;
+    const sx = ship.x - cam.x, sy = ship.y - cam.y;
+    // The survey beam: ship to world, brightening as the chart fills.
+    const beam = ctx.createLinearGradient(sx, sy, x, y);
+    beam.addColorStop(0, 'rgba(126,240,212,0.05)');
+    beam.addColorStop(1, survey.stalled ? 'rgba(255,143,163,0.55)' : 'rgba(126,240,212,' + (0.35 + survey.progress * 0.4) + ')');
+    ctx.strokeStyle = beam;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(x, y); ctx.stroke();
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = 'rgba(126,240,212,0.10)';
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(x, y); ctx.stroke();
+    // A sweep of light crosses the surface as the survey reads it.
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, p.radius, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = 'rgba(126,240,212,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, p.radius, -Math.PI / 2, -Math.PI / 2 + survey.progress * Math.PI * 2);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = survey.stalled ? 'rgba(255,143,163,0.9)' : 'rgba(126,240,212,0.95)';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -476,13 +578,19 @@ export function drawScene(ctx, state, w, h) {
     ctx.fillText(survey.stalled ? 'TOO FAST — SLOW DOWN' : 'SURVEYING ' + p.name.toUpperCase() + '…', x, y + p.radius + 62);
   }
 
-  // Scan ping.
+  // Scan ping: a main ring and its echo, rolling out together.
   const pr = pingRadius(scanner, ship);
   if (pr !== null) {
-    ctx.strokeStyle = 'rgba(126,240,212,' + (0.75 * (1 - pr / (780 + ship.upgrades.scanner * 260))) + ')';
+    const fade = 1 - pr / (780 + ship.upgrades.scanner * 260);
+    ctx.strokeStyle = 'rgba(126,240,212,' + (0.75 * fade) + ')';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(scanner.pingX - cam.x, scanner.pingY - cam.y, pr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(126,240,212,' + (0.4 * fade) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(scanner.pingX - cam.x, scanner.pingY - cam.y, pr * 0.62, 0, Math.PI * 2);
     ctx.stroke();
   }
 

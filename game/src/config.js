@@ -42,6 +42,13 @@ export const FLOW = {
   dataBonus: 0.15,
 };
 
+// The chart is drawn as constellations: every four charted worlds complete
+// a named figure, paying bonus data and triangulating one hidden world.
+export const CHART = {
+  starsPerConstellation: 4,
+  completionBonus: 40,
+};
+
 // Station contracts: a reason to choose this route over that one.
 export const CONTRACTS = {
   isotopes: { need: 2, data: 70, salvage: 25 },

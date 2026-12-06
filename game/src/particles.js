@@ -10,13 +10,13 @@ export function spawnExhaust(list, ship, dt) {
     const back = ship.thrustAngle + Math.PI + (Math.random() - 0.5) * 0.5;
     const speed = 130 + Math.random() * 120;
     list.push({
-      x: ship.x - Math.cos(ship.thrustAngle) * 14,
-      y: ship.y - Math.sin(ship.thrustAngle) * 14,
+      x: ship.x - Math.cos(ship.thrustAngle) * 16,
+      y: ship.y - Math.sin(ship.thrustAngle) * 16,
       vx: ship.vx * 0.35 + Math.cos(back) * speed,
       vy: ship.vy * 0.35 + Math.sin(back) * speed,
-      life: 0.5 + Math.random() * 0.4,
+      life: 0.65 + Math.random() * 0.5,
       age: 0,
-      size: ship.boosting ? 4.5 : 3,
+      size: ship.boosting ? 5 : 3.6,
       hue: ship.boosting ? 190 : 32,
       kind: 'exhaust',
     });
