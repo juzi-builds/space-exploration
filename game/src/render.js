@@ -350,7 +350,7 @@ function drawAnomaly(ctx, a, cam, time) {
   ctx.fillText('ANOMALY', x, y - 26);
 }
 
-function drawBeacon(ctx, beacon, cam, time, unlocked) {
+function drawBeacon(ctx, beacon, cam, time, unlocked, goal) {
   const x = beacon.x - cam.x, y = beacon.y - cam.y;
   if (x < -300 || y < -300 || x > ctx.canvas.width + 300 || y > ctx.canvas.height + 300) return;
   const beam = ctx.createLinearGradient(x, y - 260, x, y + 60);
@@ -377,7 +377,7 @@ function drawBeacon(ctx, beacon, cam, time, unlocked) {
   ctx.fillText('HEART BEACON', x, y - 48);
   ctx.font = '600 11px "Segoe UI", sans-serif';
   ctx.fillStyle = 'rgba(255,243,214,0.85)';
-  ctx.fillText(unlocked ? 'IT ANSWERS — COME HOME' : 'CHART 12 WORLDS TO WAKE IT', x, y - 32);
+  ctx.fillText(unlocked ? 'IT ANSWERS — COME HOME' : 'CHART ' + goal + ' WORLDS TO WAKE IT', x, y - 32);
 }
 
 function drawAsteroids(ctx, sector, cam) {
@@ -540,7 +540,7 @@ export function drawScene(ctx, state, w, h) {
   for (const s of sector.stations) if (s.known) drawStation(ctx, s, cam, time);
   for (const a of sector.anomalies) drawAnomaly(ctx, a, cam, time);
   const charted = sector.planets.filter((p) => p.charted).length;
-  drawBeacon(ctx, sector.beacon, cam, time, charted >= 12);
+  drawBeacon(ctx, sector.beacon, cam, time, charted >= state.goal, state.goal);
   for (const p of sector.planets) drawPlanet(ctx, p, cam, time, survey.target === p);
 
   // Survey ring filling around its world, with a beam that answers.
@@ -606,7 +606,7 @@ export function drawScene(ctx, state, w, h) {
   if (station && ship.fuel < ship.fuelMax * 0.45) drawEdgeMarker(ctx, cam, ship, station, station.name, '#7ef0d4', w, h);
   const cTarget = contractTarget(state.contract, state);
   if (cTarget) drawEdgeMarker(ctx, cam, ship, cTarget, cTarget.label, '#ffb3d9', w, h);
-  if (sector.beacon.known || charted >= 12) drawEdgeMarker(ctx, cam, ship, sector.beacon, 'HEART BEACON', '#ffc46b', w, h);
+  if (sector.beacon.known || charted >= state.goal) drawEdgeMarker(ctx, cam, ship, sector.beacon, 'HEART BEACON', '#ffc46b', w, h);
 
   if (weather.stormLeft > 0) {
     ctx.fillStyle = 'rgba(255,170,80,0.07)';

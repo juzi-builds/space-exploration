@@ -35,7 +35,7 @@ export function updateHud(hud, game) {
   hud.dataNum.textContent = game.data + '';
   hud.salvageNum.textContent = game.salvage + '';
   hud.isotopeNum.textContent = game.isotopes + '';
-  hud.chartedNum.textContent = game.charted + '/' + WORLD.chartGoal;
+  hud.chartedNum.textContent = game.charted + '/' + game.goal;
   hud.clockNum.textContent = formatClock(game.timeLeft);
   hud.clockNum.parentElement.classList.toggle('low', game.timeLeft < 60);
   hud.scanBtn.classList.toggle('cooling', game.scanner.cooldown > 0);
@@ -110,7 +110,7 @@ export function drawMinimap(ctx, game) {
     ctx.fillStyle = '#ff8fa3';
     ctx.beginPath(); ctx.arc(a.x * sx, a.y * sy, 3, 0, Math.PI * 2); ctx.fill();
   }
-  if (sector.beacon.known || game.charted >= WORLD.chartGoal) {
+  if (sector.beacon.known || game.charted >= game.goal) {
     ctx.fillStyle = '#ffc46b';
     ctx.beginPath(); ctx.arc(sector.beacon.x * sx, sector.beacon.y * sy, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,196,107,0.6)';

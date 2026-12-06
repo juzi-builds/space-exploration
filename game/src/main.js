@@ -1,7 +1,21 @@
 // main.js — the charter itself: title, flight, docking, the clock, and the
 // win. Everything else is a module with one job; this file conducts them.
+//   config.js          every tuning number + the three charter presets
+//   sector.js          seeded sector generation (planets, stations, hazards)
+//   ship.js            thrust, drift, gravity slingshots, soft landings
+//   scanner.js         the ping that reveals rich / poor / dangerous worlds
+//   survey.js          hold-the-ring surveys, yields, anomalies, secrets
+//   station.js         docking, upgrades, refuel and repair
+//   contracts.js       station work that bends your route
+//   constellations.js  charted worlds drawn as named figures on the chart
+//   hazards.js         asteroid fields, radiation nebulae, solar storms
+//   particles.js       exhaust, bursts, discovery pulses
+//   render.js          planets, stations, beacon, edge markers
+//   hud.js             resources, objective, ship's log, minimap
+//   audio.js           procedural WebAudio sfx, no audio files
+//   input.js           keyboard + mouse, pressed-edge detection
 
-import { WORLD, FLOW } from './config.js';
+import { WORLD, FLOW, CHARTERS } from './config.js';
 import { generateSector, nearestOf, compassWord } from './sector.js';
 import { createShip, stepShip, shipSpeed } from './ship.js';
 import { createInput, consumePresses } from './input.js';
@@ -36,11 +50,15 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-function newGame(seed) {
+let selectedCharter = CHARTERS[1];
+
+function newGame(seed, charter = selectedCharter) {
   const sector = generateSector(seed);
   const ship = createShip(sector.home);
   game = {
     seed,
+    charter,
+    goal: charter.goal,
     sector,
     ship,
     scanner: createScanner(),
@@ -53,7 +71,7 @@ function newGame(seed) {
     rng: seededRng(seed, 99),
     state: 'title',
     time: 0,
-    timeLeft: WORLD.charterSeconds,
+    timeLeft: charter.seconds,
     data: 0,
     salvage: 0,
     isotopes: 0,
@@ -72,8 +90,8 @@ function newGame(seed) {
   game.cam.x = ship.x - canvas.width / 2;
   game.cam.y = ship.y - canvas.height / 2;
   hud.log.innerHTML = '';
-  logEntry(hud, 'Charter signed. Eight minutes, twelve worlds, one beacon. <b>Scan first</b> — the dark is full of shortcuts.', '', '8:00');
-  setObjective(hud, 'Chart 12 worlds, then reach the Heart Beacon in the far rim. Press SPACE to scan.');
+  logEntry(hud, 'Charter signed: <b>' + charter.name + '</b>. ' + Math.round(charter.seconds / 60) + ' minutes, ' + charter.goal + ' worlds, one beacon. <b>Scan first</b> — the dark is full of shortcuts.', '', formatClock(charter.seconds));
+  setObjective(hud, 'Chart ' + charter.goal + ' worlds, then reach the Heart Beacon in the far rim. Press SPACE to scan.');
   updateHud(hud, game);
   return game;
 }
@@ -100,15 +118,36 @@ function endCharter(won, headline, lede) {
   document.getElementById('end-title').textContent = headline;
   document.getElementById('end-lede').textContent = lede;
   document.getElementById('end-stats').innerHTML =
-    stat(game.charted + '/12', 'WORLDS CHARTED') +
+    stat(game.charted + '/' + game.goal, 'WORLDS CHARTED') +
     stat(game.data, 'DATA CORES') +
     stat(game.isotopes, 'ISOTOPES') +
     stat(score, 'CHARTER SCORE');
+  document.getElementById('end-atlas').innerHTML = buildAtlas(score, won);
   document.getElementById('overlay-end').classList.remove('hidden');
   logEntry(hud, '<b>' + headline + '</b> Final score ' + score + '.', won ? 'good' : 'warn', clockText());
 }
 
 function stat(v, k) { return '<div class="stat"><div class="v">' + v + '</div><div class="k">' + k + '</div></div>'; }
+
+// The atlas: every world you charted, in the order you found it, the figures
+// they drew, and where the score came from. The charter's paper trail.
+function buildAtlas(score, won) {
+  const rows = game.chart.order.map((p, i) =>
+    '<div class="atlas-row"><span class="atlas-n">' + (i + 1) + '</span>' +
+    '<span class="atlas-name">' + p.name + '</span>' +
+    '<span class="atlas-kind">' + p.kind + (p.ring === 'rim' ? ' · rim' : '') + '</span>' +
+    '<span class="atlas-data">+' + (p.dataEarned || 0) + ' data</span></div>').join('');
+  const figures = [];
+  for (let i = 0; i + 4 <= game.chart.order.length; i += 4) figures.push(game.chart.order[i].figureName);
+  const figureLine = figures.length
+    ? '<div class="atlas-figures">Constellations completed: ' + figures.join(' · ') + '</div>' : '';
+  const timeLine = won ? ' · time bonus +' + Math.round(game.timeLeft) * 2 : '';
+  return '<div class="atlas-title">THE ATLAS — ' + game.charter.name.toUpperCase() + '</div>' +
+    '<div class="atlas-grid">' + (rows || '<div class="atlas-row">No worlds charted. The dark keeps its secrets.</div>') + '</div>' +
+    figureLine +
+    '<div class="atlas-score">Score: data ' + game.data + ' · isotopes +' + game.isotopes * 40 +
+    ' · worlds +' + game.charted * 25 + timeLine + ' = <b>' + score + '</b></div>';
+}
 
 function completeContract(how) {
   const c = game.contract;
@@ -124,6 +163,7 @@ function completeContract(how) {
 function applyDiscovery(d) {
   game.streak += 1;
   const flowBonus = game.flowOn ? Math.round(d.data * FLOW.dataBonus) : 0;
+  d.planet.dataEarned = d.data + flowBonus;
   game.data += d.data + flowBonus;
   game.salvage += d.salvage;
   game.isotopes += d.isotopes;
@@ -142,7 +182,7 @@ function applyDiscovery(d) {
   if (figure) {
     game.data += figure.bonus;
     audio.reveal();
-    for (const star of figure.stars) spawnPulse(game.particles, star.x, star.y, 45, star.radius + 10);
+    for (const star of figure.stars) { star.figureName = figure.name; spawnPulse(game.particles, star.x, star.y, 45, star.radius + 10); }
     const found = triangulateHiddenWorld(game.sector, d.planet);
     figureLine = ' Constellation ' + figure.name + ' complete (+' + figure.bonus + ' data)' +
       (found ? ' — its lines triangulate ' + found.name + ' to the ' + compassWord(found.x - d.planet.x, found.y - d.planet.y) + '.' : '.');
@@ -152,7 +192,7 @@ function applyDiscovery(d) {
   const gains = ['+' + (d.data + flowBonus) + ' data' + (flowBonus ? ' (Flow +' + flowBonus + ')' : '')];
   if (d.salvage) gains.push('+' + d.salvage + ' salvage');
   if (d.isotopes) gains.push('+' + d.isotopes + ' isotope');
-  showToast(hud, figure ? 'CONSTELLATION COMPLETE · ' + game.charted + ' OF 12' : 'WORLD CHARTED · ' + game.charted + ' OF 12', d.title, d.body + ' ' + gains.join(' · ') + '.' + figureLine);
+  showToast(hud, figure ? 'CONSTELLATION COMPLETE · ' + game.charted + ' OF ' + game.goal : 'WORLD CHARTED · ' + game.charted + ' OF ' + game.goal, d.title, d.body + ' ' + gains.join(' · ') + '.' + figureLine);
   logEntry(hud, '<b>' + d.title + '</b> charted (' + gains.join(', ') + '). ' + d.secretText, 'good', clockText());
   if (!game.flowOn && game.streak >= FLOW.streakNeeded) {
     game.flowOn = true;
@@ -163,12 +203,12 @@ function applyDiscovery(d) {
 }
 
 function refreshObjective() {
-  if (game.charted >= WORLD.chartGoal) {
+  if (game.charted >= game.goal) {
     if (!game.beaconAnnounced) {
       game.beaconAnnounced = true;
       game.sector.beacon.known = true;
-      showToast(hud, 'THE BEACON WAKES', 'Twelve worlds charted', 'The Heart Beacon answers at last. Fly to it before the charter clock dies — it is marked on your chart.');
-      logEntry(hud, '<b>The Heart Beacon answers.</b> Twelve worlds charted; the beacon is marked. Come home.', 'good', clockText());
+      showToast(hud, 'THE BEACON WAKES', game.goal + ' worlds charted', 'The Heart Beacon answers at last. Fly to it before the charter clock dies — it is marked on your chart.');
+      logEntry(hud, '<b>The Heart Beacon answers.</b> ' + game.goal + ' worlds charted; the beacon is marked. Come home.', 'good', clockText());
       audio.reveal();
     }
     setObjective(hud, 'Reach the Heart Beacon — ' + Math.round(Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y)) + ' away. Watch your fuel.');
@@ -177,7 +217,7 @@ function refreshObjective() {
     const prog = constellationProgress(game.chart);
     const figure = prog ? ' Constellation ' + prog.name + ': ' + prog.have + '/' + prog.need + ' stars.' : '';
     const contract = contractLine(game.contract, game);
-    setObjective(hud, 'Chart ' + (WORLD.chartGoal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.' + figure + flow + (contract ? ' ' + contract : ''));
+    setObjective(hud, 'Chart ' + (game.goal - game.charted) + ' more worlds, then reach the Heart Beacon. The far rim pays best.' + figure + flow + (contract ? ' ' + contract : ''));
   }
 }
 
@@ -395,8 +435,8 @@ function stepGame(dt) {
   game.shake = Math.max(0, game.shake - dt * 26);
   updateCamera(game.cam, game.ship, canvas.width, canvas.height, dt);
 
-  if (game.charted >= WORLD.chartGoal && Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y) < 130) {
-    endCharter(true, 'The beacon sings you home', 'Twelve worlds charted and the Heart Beacon lit. The charter office will pay in full — and ask, politely, how you made the rim look easy.');
+  if (game.charted >= game.goal && Math.hypot(game.sector.beacon.x - game.ship.x, game.sector.beacon.y - game.ship.y) < 130) {
+    endCharter(true, 'The beacon sings you home', game.goal + ' worlds charted and the Heart Beacon lit. The charter office will pay in full — and ask, politely, how you made the rim look easy.');
     return;
   }
   if (game.ship.hull <= 0) {
@@ -404,11 +444,11 @@ function stepGame(dt) {
     return;
   }
   if (game.timeLeft <= 0) {
-    if (game.charted >= WORLD.chartGoal) endCharter(false, 'So close the beacon could see you', 'Twelve worlds charted, but the charter clock died on the final leg. The sector keeps your charts; the bonus keeps itself.');
-    else endCharter(false, 'The charter expires', 'Eight minutes gone and ' + game.charted + ' worlds charted. The next cartographer inherits your map — and your warnings about the rim.');
+    if (game.charted >= game.goal) endCharter(false, 'So close the beacon could see you', game.goal + ' worlds charted, but the charter clock died on the final leg. The sector keeps your charts; the bonus keeps itself.');
+    else endCharter(false, 'The charter expires', Math.round(game.charter.seconds / 60) + ' minutes gone and ' + game.charted + ' worlds charted. The next cartographer inherits your map — and your warnings about the rim.');
     return;
   }
-  if (game.charted >= WORLD.chartGoal) refreshObjective();
+  if (game.charted >= game.goal) refreshObjective();
   updateHud(hud, game);
 }
 
@@ -545,14 +585,47 @@ function stageShot(kind) {
     showToast(hud, 'SOLAR WEATHER', 'Storm front on the rim', 'Charged wind is shoving the ship sideways. One more world completes The Sextant and wakes the beacon.', 60000);
     g.flowOn = true; g.streak = 4;
     setObjective(hud, 'Chart 1 more world, then reach the Heart Beacon. Constellation The Sextant: 3/4 stars. Watch your fuel. Flow active: +15% data until you dock.');
+  } else if (kind === 'end') {
+    // The charter, completed: twelve worlds in the atlas, three figures
+    // drawn, the beacon lit behind the card.
+    g.ship.fuel = 41; g.ship.hull = 72;
+    g.data = 1186; g.salvage = 96; g.isotopes = 6; g.timeLeft = 87;
+    const chosen = chartSome(12);
+    const earned = [74, 96, 88, 128, 102, 141, 79, 116, 93, 134, 108, 152];
+    const figures = ['The Lantern', 'The Kestrel', 'The Sextant'];
+    chosen.forEach((p, i) => { p.dataEarned = earned[i]; p.figureName = figures[Math.floor(i / 4)]; });
+    g.sector.beacon.known = true;
+    pin(g.sector.beacon.x - 240, g.sector.beacon.y + 90, 60, -20, -0.3);
+    seedLog([
+      ['<b>The Heart Beacon answers.</b> 12 worlds charted; the beacon is marked. Come home.', 'good'],
+      ['<b>Constellation complete:</b> The Sextant (+40 data). The chart is whole.', 'good'],
+    ]);
+    setObjective(hud, 'Reach the Heart Beacon — 240 away. Watch your fuel.');
+    endCharter(true, 'The beacon sings you home', '12 worlds charted and the Heart Beacon lit. The charter office will pay in full — and ask, politely, how you made the rim look easy.');
   }
   updateHud(hud, g);
 }
 
 // ---- wiring ----
+// Charter picker: three clocks, three quotas, three different routes home.
+const charterButtons = document.querySelectorAll('.charter-btn');
+function pickCharter(id) {
+  selectedCharter = CHARTERS.find((c) => c.id === id) || CHARTERS[1];
+  charterButtons.forEach((b) => b.classList.toggle('selected', b.dataset.charter === selectedCharter.id));
+  document.getElementById('card-lede').textContent =
+    'Your charter lasts ' + Math.round(selectedCharter.seconds / 60) + ' minutes. Burn fuel wisely, ride the gravity of worlds you pass, scan the dark for what it hides, and chart ' + selectedCharter.goal + ' planets before the Heart Beacon goes dark.';
+  newGame(startSeed, selectedCharter);
+}
+charterButtons.forEach((b) => b.addEventListener('click', () => { if (game.state === 'title') pickCharter(b.dataset.charter); }));
+
 document.getElementById('btn-start').addEventListener('click', () => { if (game.state === 'title') startCharter(); });
 document.getElementById('btn-undock').addEventListener('click', closeDock);
-document.getElementById('btn-restart').addEventListener('click', () => { document.getElementById('overlay-end').classList.add('hidden'); newGame((Math.random() * 1e9) | 0); startCharter(); });
+function backToTitle() {
+  document.getElementById('overlay-end').classList.add('hidden');
+  document.getElementById('overlay-title').classList.remove('hidden');
+  newGame((Math.random() * 1e9) | 0, selectedCharter);
+}
+document.getElementById('btn-restart').addEventListener('click', backToTitle);
 document.getElementById('btn-resume').addEventListener('click', () => togglePause(false));
 document.getElementById('btn-scan').addEventListener('click', () => { input.scanPressed = true; });
 document.getElementById('btn-sound').addEventListener('click', (e) => { e.target.textContent = audio.toggle() ? 'SOUND ON' : 'SOUND OFF'; });
@@ -576,7 +649,7 @@ function frame(now) {
   last = now;
 
   if (input.pausePressed) togglePause(game.state === 'playing');
-  if (input.restartPressed && game.state === 'ended') { document.getElementById('overlay-end').classList.add('hidden'); newGame((Math.random() * 1e9) | 0); startCharter(); }
+  if (input.restartPressed && game.state === 'ended') backToTitle();
   if (game.state === 'title' && input.actionPressed) startCharter();
   if (game.state === 'docked' && input.actionPressed) closeDock();
 

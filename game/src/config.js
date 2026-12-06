@@ -5,8 +5,16 @@ export const WORLD = {
   width: 6400,
   height: 6400,
   charterSeconds: 480,        // eight minutes on the clock
-  chartGoal: 12,              // worlds to chart before the beacon will answer
+  chartGoal: 12,              // worlds to chart before the beacon will answer (standard charter)
 };
+
+// Three charters, three clocks: the same sector asks different routes of
+// you when the clock and the quota change. Grand Tour draws a fourth figure.
+export const CHARTERS = [
+  { id: 'sprint', name: 'Sprint Survey', seconds: 300, goal: 8, blurb: '5:00 · 8 worlds · no wasted burns' },
+  { id: 'standard', name: 'Standard Charter', seconds: 480, goal: 12, blurb: '8:00 · 12 worlds · the classic survey' },
+  { id: 'grand', name: 'Grand Tour', seconds: 720, goal: 16, blurb: '12:00 · 16 worlds · four constellations' },
+];
 
 export const SHIP = {
   radius: 13,

@@ -5,7 +5,7 @@
 
 import { CHART } from './config.js';
 
-export const CONSTELLATION_NAMES = ['The Lantern', 'The Kestrel', 'The Sextant'];
+export const CONSTELLATION_NAMES = ['The Lantern', 'The Kestrel', 'The Sextant', 'The Compass'];
 
 export function createChart() {
   return { order: [] };

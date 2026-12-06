@@ -60,7 +60,12 @@
   <div class="card">
     <div class="card-kicker">A SURVEY CHARTER IN DEEP SPACE</div>
     <h1>STARLIGHT<br>CARTOGRAPHER</h1>
-    <p class="card-lede">Your charter lasts eight minutes. Burn fuel wisely, ride the gravity of worlds you pass, scan the dark for what it hides, and chart twelve planets before the Heart Beacon goes dark.</p>
+    <p class="card-lede" id="card-lede">Your charter lasts 8 minutes. Burn fuel wisely, ride the gravity of worlds you pass, scan the dark for what it hides, and chart 12 planets before the Heart Beacon goes dark.</p>
+    <div class="charter-picker" role="group" aria-label="Choose your charter">
+      <button type="button" class="charter-btn" data-charter="sprint"><b>SPRINT SURVEY</b><span>5:00 · 8 worlds</span></button>
+      <button type="button" class="charter-btn selected" data-charter="standard"><b>STANDARD CHARTER</b><span>8:00 · 12 worlds</span></button>
+      <button type="button" class="charter-btn" data-charter="grand"><b>GRAND TOUR</b><span>12:00 · 16 worlds</span></button>
+    </div>
     <div class="controls-grid">
       <span><b>W A S D</b> thrust &amp; drift</span>
       <span><b>SHIFT</b> boost (thirsty)</span>
@@ -70,7 +75,7 @@
       <span><b>P</b> pause</span>
     </div>
     <button id="btn-start" type="button">BEGIN THE CHARTER</button>
-    <div class="card-note">Fuel is spent only when you thrust — a good drift is free. The far rim pays best and bites hardest. Stations post contracts, charting three worlds without docking wakes the Cartographer's Flow (+15% data until you dock), and every four charted worlds complete a constellation — The Lantern, The Kestrel, The Sextant — paying bonus data and triangulating a hidden world.</div>
+    <div class="card-note">Fuel is spent only when you thrust — a good drift is free. The far rim pays best and bites hardest. Stations post contracts, charting three worlds without docking wakes the Cartographer's Flow (+15% data until you dock), and every four charted worlds complete a constellation — The Lantern, The Kestrel, The Sextant, The Compass — paying bonus data and triangulating a hidden world. When the charter ends, your atlas lists every world you found.</div>
   </div>
 </div>
 
@@ -90,6 +95,7 @@
     <h2 id="end-title">The sector is yours</h2>
     <p class="card-lede" id="end-lede"></p>
     <div id="end-stats"></div>
+    <div id="end-atlas"></div>
     <button id="btn-restart" type="button">NEW CHARTER <span class="key">R</span></button>
   </div>
 </div>

@@ -45,7 +45,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
 }
 .panel-title { font-size: 10px; letter-spacing: 3px; color: var(--teal); margin-bottom: 6px; font-weight: 700; }
 #objective-text { font-size: 13.5px; line-height: 1.45; }
-#log-box { max-height: 46vh; display: flex; flex-direction: column; }
+#log-box { max-height: calc(100vh - 534px); min-height: 80px; display: flex; flex-direction: column; }
 #log-entries { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 2px; }
 .log-entry { font-size: 12.5px; line-height: 1.4; border-left: 3px solid var(--teal); padding: 3px 0 3px 8px; color: #dceeff; }
 .log-entry b { color: #fff; }
@@ -97,6 +97,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
 .card h1 { font-size: 42px; line-height: 1.05; margin: 10px 0 12px; letter-spacing: 3px; color: #fff; }
 .card h2 { font-size: 27px; margin: 8px 0 10px; letter-spacing: 1px; }
 .card-lede { font-size: 15px; line-height: 1.55; color: #cfe4f5; }
+.charter-picker { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 14px 0 4px; }
+.charter-btn {
+  background: rgba(255,255,255,0.04); border: 1px solid var(--panel-edge); border-radius: 10px;
+  color: var(--dim); padding: 9px 6px; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+  font-size: 11px; letter-spacing: 1px; transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.charter-btn b { color: #dceeff; font-size: 12px; }
+.charter-btn:hover { border-color: var(--teal); }
+.charter-btn.selected { border-color: var(--amber); background: rgba(255,196,107,0.10); color: var(--amber); }
+.charter-btn.selected b { color: var(--amber); }
 .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 16px; margin: 16px 0 20px; font-size: 13.5px; color: var(--dim); text-align: left; }
 .controls-grid b { color: var(--teal); font-family: monospace; }
 .card button {
@@ -132,5 +142,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
 .stat { background: rgba(255,255,255,0.05); border-radius: 9px; padding: 9px; }
 .stat .v { font-size: 21px; font-weight: 800; color: var(--teal); font-family: monospace; }
 .stat .k { font-size: 10px; letter-spacing: 2px; color: var(--dim); }
+#end-atlas { text-align: left; margin: 0 0 18px; }
+.atlas-title { font-size: 10px; letter-spacing: 3px; color: var(--amber); font-weight: 700; margin-bottom: 7px; }
+.atlas-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.atlas-row { display: flex; gap: 7px; font-size: 12px; padding: 2.5px 0; border-bottom: 1px solid rgba(255,255,255,0.06); color: #dceeff; }
+.atlas-n { color: var(--dim); font-family: monospace; width: 18px; }
+.atlas-name { font-weight: 700; color: #fff; }
+.atlas-kind { color: var(--dim); text-transform: capitalize; }
+.atlas-data { margin-left: auto; color: var(--teal); font-family: monospace; }
+.atlas-figures { margin-top: 8px; font-size: 12.5px; color: var(--amber); }
+.atlas-score { margin-top: 6px; font-size: 12.5px; color: var(--dim); }
 
 #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
