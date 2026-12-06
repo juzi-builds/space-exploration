@@ -60,6 +60,13 @@ let selectedCharter = CHARTERS[1];
 function newGame(seed, charter = selectedCharter) {
   const sector = generateSector(seed);
   const ship = createShip(sector.home);
+  // Keep the spawn clear of every survey ring and gravity well, whichever
+  // way the sector rolled: the first chart is flown, never inherited.
+  for (let guard = 0; guard < 24; guard++) {
+    const crowded = sector.planets.some((p) => Math.hypot(p.x - ship.x, p.y - ship.y) < p.radius + 460);
+    if (!crowded) break;
+    ship.x += 140;
+  }
   game = {
     seed,
     charter,
@@ -95,8 +102,8 @@ function newGame(seed, charter = selectedCharter) {
     beaconAnnounced: false,
     lowFuelWarned: false,
   };
-  game.tutorial.homeX = sector.home.x;
-  game.tutorial.homeY = sector.home.y;
+  game.tutorial.homeX = ship.x;
+  game.tutorial.homeY = ship.y;
   game.cam.x = ship.x - canvas.width / 2;
   game.cam.y = ship.y - canvas.height / 2;
   hud.log.innerHTML = '';
@@ -110,6 +117,7 @@ function clockText() { return formatClock(game.timeLeft); }
 
 function startCharter() {
   game.state = 'playing';
+  game.comet = createComet(game.rng, game.time); // the comet clock starts now, not on the title screen
   document.getElementById('overlay-title').classList.add('hidden');
   audio.unlock();
   const first = fireScan(game.scanner, game.ship, game.sector);
@@ -121,6 +129,7 @@ function startCharter() {
 
 function endCharter(won, headline, lede) {
   game.state = 'ended';
+  setObjective(hud, won ? 'Charter complete. The atlas is yours — the office pays in full.' : 'Charter ended. The sector keeps its secrets, this time.');
   audio.thrust(false);
   if (won) audio.win(); else audio.lose();
   const score = game.data + game.isotopes * 40 + game.charted * 25 + (won ? Math.round(game.timeLeft) * 2 : 0);
@@ -428,7 +437,8 @@ function stepGame(dt) {
   const discovery = stepSurvey(game.survey, game.ship, game.sector, dt, game.rng);
   if (game.survey.target && !game.survey.stalled) {
     spawnSurveySparks(game.particles, game.ship, game.survey.target);
-    if (game.time - game.surveyTickAt > 0.28) { game.surveyTickAt = game.time; audio.surveyTick(game.survey.progress); }
+    const tickGap = game.survey.aligned && !game.survey.stalled ? 0.16 : 0.28;
+    if (game.time - game.surveyTickAt > tickGap) { game.surveyTickAt = game.time; audio.surveyTick(game.survey.progress + (game.survey.aligned ? 0.35 : 0)); }
   }
   if (discovery) applyDiscovery(discovery);
 
@@ -459,13 +469,16 @@ function stepGame(dt) {
 
   if (game.ship.strandedTimer > 8) rescueTow();
 
-  // Context prompt + the E key.
+  // Context prompt + the E key. The tutorial advances every frame, even
+  // while a survey prompt owns the line — otherwise its survey step would
+  // never see the survey it is coaching.
+  const hint = tutorialHint(game);
   const station = stationCandidate(game.ship, game.sector);
   const anomaly = anomalyCandidate(game.ship, game.sector);
   const surveyTarget = surveyCandidate(game.ship, game.sector);
   if (station) {
     showPrompt(hud, '<span class="key">E</span> Dock at ' + station.name);
-    if (input.actionPressed) openDock(station);
+    if (input.actionPressed && game.time > (game.undockGrace || 0)) openDock(station);
   } else if (anomaly) {
     showPrompt(hud, '<span class="key">E</span> Investigate the anomaly');
     if (input.actionPressed) {
@@ -484,7 +497,6 @@ function stepGame(dt) {
   } else if (surveyTarget) {
     showPrompt(hud, game.survey.stalled ? 'Too fast to survey — bleed speed inside the ring' : 'Surveying ' + surveyTarget.name + '… hold the ring');
   } else {
-    const hint = tutorialHint(game);
     showPrompt(hud, hint ? '<span class="tut">FIRST FLIGHT</span> ' + hint : null);
   }
 
@@ -706,6 +718,14 @@ document.getElementById('btn-daily').addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', backToTitle);
 document.getElementById('btn-resume').addEventListener('click', () => togglePause(false));
 document.getElementById('btn-scan').addEventListener('click', () => { input.scanPressed = true; });
+document.getElementById('minimap').addEventListener('click', (e) => {
+  if (!game || game.state !== 'playing') return;
+  const rect = e.target.getBoundingClientRect();
+  game.marker = {
+    x: ((e.clientX - rect.left) / rect.width) * WORLD.width,
+    y: ((e.clientY - rect.top) / rect.height) * WORLD.height,
+  };
+});
 document.getElementById('btn-sound').addEventListener('click', (e) => { e.target.textContent = audio.toggle() ? 'SOUND ON' : 'SOUND OFF'; });
 
 function togglePause(on) {
@@ -732,7 +752,7 @@ function frame(now) {
   if (input.pausePressed) togglePause(game.state === 'playing');
   if (input.restartPressed && game.state === 'ended') backToTitle();
   if (game.state === 'title' && input.actionPressed) startCharter();
-  if (game.state === 'docked' && input.actionPressed) closeDock();
+  if (game.state === 'docked' && input.actionPressed) { closeDock(); input.actionPressed = false; game.undockGrace = game.time + 0.6; }
 
   if (game.state === 'playing') stepGame(dt);
   else if (game.state === 'title') {

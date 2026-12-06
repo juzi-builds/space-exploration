@@ -6,7 +6,9 @@ import { SHIP, WORLD } from './config.js';
 
 export function createShip(home) {
   return {
-    x: home.x, y: home.y,
+    // Spawn clear of the home world's survey ring and its gravity: the first
+    // chart should be flown, not inherited by sitting still.
+    x: home.x + (home.radius || 40) + SHIP.gravityRange + 160, y: home.y,
     vx: 0, vy: 0,
     angle: -Math.PI / 2,
     fuel: SHIP.fuelMax,
@@ -60,7 +62,15 @@ export function stepShip(ship, input, planets, dt, events) {
     const d = Math.sqrt(d2);
     if (d > p.radius + 24 && d < SHIP.gravityRange + p.radius) {
       // Capped below full thrust: gravity can hold you, never trap you.
-      const pull = Math.min(SHIP.gravityStrength / Math.max(d2, 9000) * 60, 210);
+      // Inside the survey ring the cap drops further, and thrusting radially
+      // outward sheds most of the pull — leaving a world should feel like
+      // leaving, not wading.
+      const cap = d < p.radius + 170 ? 135 : 210;
+      let pull = Math.min(SHIP.gravityStrength / Math.max(d2, 9000) * 60, cap);
+      if (ship.thrusting) {
+        const outward = -(Math.cos(ship.thrustAngle) * (dx / d) + Math.sin(ship.thrustAngle) * (dy / d));
+        if (outward > 0.3) pull *= 0.55;
+      }
       ship.vx += (dx / d) * pull * dt;
       ship.vy += (dy / d) * pull * dt;
     }

@@ -35,7 +35,8 @@ export function tutorialHint(game) {
     else return 'Close in on a marked world. Gold edge arrows always answer "where next?".';
   }
   if (t.step === 'survey') {
-    if (game.charted >= 1) t.step = 'spend';
+    if (game.survey && game.survey.target) t.coached = true;
+    if (game.charted >= 1 && t.coached) t.step = 'spend';
     else return 'Ease into the survey ring, keep your speed low, and chase the gold arc — holding the perfect line surveys faster and pays bonus data.';
   }
   if (t.step === 'spend') {

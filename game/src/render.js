@@ -19,6 +19,9 @@ export function updateCamera(cam, ship, viewW, viewH, dt) {
   cam.y += (lookY - cam.y) * k;
   cam.x = Math.max(-80, Math.min(WORLD.width - viewW + 80, cam.x));
   cam.y = Math.max(-80, Math.min(WORLD.height - viewH + 80, cam.y));
+  // The ship itself never leaves the safe frame, whatever the lookahead wants.
+  cam.x = Math.max(ship.x - viewW + 150, Math.min(ship.x - 150, cam.x));
+  cam.y = Math.max(ship.y - viewH + 100, Math.min(ship.y - 120, cam.y));
 }
 
 export function buildStarfield(seed) {
@@ -608,24 +611,35 @@ export function drawScene(ctx, state, w, h) {
     ctx.beginPath();
     ctx.arc(x, y, p.radius + 40, -Math.PI / 2, -Math.PI / 2 + survey.progress * Math.PI * 2);
     ctx.stroke();
-    // The perfect line: a gold arc travelling the ring. Your ship's tick
-    // shows where you sit on it; gold on gold means the chart flies.
-    ctx.strokeStyle = survey.aligned ? 'rgba(255,196,107,0.95)' : 'rgba(255,196,107,0.45)';
-    ctx.lineWidth = 9;
+    // The perfect line: a gold arc travelling the ring on its own radius,
+    // brighter than the progress ring so the eye can chase it. Hold your
+    // ship on it and the survey runs hot.
+    const sweetR = p.radius + 58;
+    ctx.strokeStyle = survey.aligned && !survey.stalled
+      ? 'rgba(255,196,107,' + (0.85 + Math.sin(time * 6) * 0.15) + ')'
+      : 'rgba(255,196,107,0.6)';
+    ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.arc(x, y, p.radius + 40, survey.sweetAngle - SURVEY.sweetArc, survey.sweetAngle + SURVEY.sweetArc);
+    ctx.arc(x, y, sweetR, survey.sweetAngle - SURVEY.sweetArc, survey.sweetAngle + SURVEY.sweetArc);
     ctx.stroke();
+    // Your position on the ring, as a bold tick.
     const shipAngle = Math.atan2(ship.y - p.y, ship.x - p.x);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = survey.aligned && !survey.stalled ? '#ffc46b' : '#ffffff';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(x + Math.cos(shipAngle) * (p.radius + 32), y + Math.sin(shipAngle) * (p.radius + 32));
-    ctx.lineTo(x + Math.cos(shipAngle) * (p.radius + 48), y + Math.sin(shipAngle) * (p.radius + 48));
+    ctx.moveTo(x + Math.cos(shipAngle) * (sweetR - 12), y + Math.sin(shipAngle) * (sweetR - 12));
+    ctx.lineTo(x + Math.cos(shipAngle) * (sweetR + 12), y + Math.sin(shipAngle) * (sweetR + 12));
     ctx.stroke();
     ctx.fillStyle = survey.aligned && !survey.stalled ? '#ffc46b' : '#ffffff';
     ctx.font = '800 13px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(survey.stalled ? 'TOO FAST — SLOW DOWN' : survey.aligned ? 'PERFECT LINE — HOLD IT' : 'SURVEYING ' + p.name.toUpperCase() + '…', x, y + p.radius + 62);
+    ctx.fillText(survey.stalled ? 'TOO FAST — SLOW DOWN' : survey.aligned ? 'PERFECT LINE — HOLD IT' : 'SURVEYING ' + p.name.toUpperCase() + '…', x, y + p.radius + 92);
+    if (survey.aligned && !survey.stalled && survey.totalTime > 0.4) {
+      const onPace = survey.alignTime / survey.totalTime >= SURVEY.perfectRatio;
+      ctx.fillStyle = onPace ? '#ffc46b' : 'rgba(255,255,255,0.75)';
+      ctx.font = '700 11px "Segoe UI", sans-serif';
+      ctx.fillText(onPace ? 'PERFECT PACE — BONUS ARMED' : 'ON THE LINE — KEEP HOLDING', x, y + p.radius + 110);
+    }
   }
 
   // Scan ping: a main ring and its echo, rolling out together.

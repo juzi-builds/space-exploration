@@ -5,8 +5,8 @@
 import { WORLD } from './config.js';
 import { shipSpeed } from './ship.js';
 
-export function createComet(rng) {
-  return { spawned: false, spawnAt: 50 + rng() * 45, active: false, x: 0, y: 0, vx: 0, vy: 0, progress: 0, done: false };
+export function createComet(rng, now = 0) {
+  return { spawned: false, spawnAt: now + 50 + rng() * 45, active: false, x: 0, y: 0, vx: 0, vy: 0, progress: 0, done: false };
 }
 
 function spawn(comet, rng) {

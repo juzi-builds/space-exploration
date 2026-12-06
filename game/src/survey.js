@@ -135,7 +135,7 @@ export function completeSurvey(planet, sector, rng, ship, perfect) {
     isotopes: isotopes + (secret.type === 'isotopes' ? secret.amount : 0),
     hullDelta,
     title: planet.name + (planet.epithet ? ', ' + planet.epithet : ''),
-    body: kind.label + ' — ' + kind.blurb + '. ' + pick(rng, FLAVOUR[planet.kind]) + (note ? ' ' + note : ''),
+    body: kind.label + ' — ' + pick(rng, FLAVOUR[planet.kind]) + (note ? ' ' + note : ''),
     secretText: secret.text,
   };
 }
