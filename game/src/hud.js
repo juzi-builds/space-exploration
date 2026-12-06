@@ -95,6 +95,12 @@ export function drawMinimap(ctx, game) {
     });
     ctx.stroke();
   }
+  if (game.comet && game.comet.active) {
+    ctx.fillStyle = '#bfe9ff';
+    ctx.beginPath(); ctx.arc(game.comet.x * sx, game.comet.y * sy, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(191,233,255,0.6)';
+    ctx.beginPath(); ctx.arc(game.comet.x * sx, game.comet.y * sy, 6 + Math.sin(Date.now() / 200) * 1.5, 0, Math.PI * 2); ctx.stroke();
+  }
   for (const p of sector.planets) {
     if (!p.known) continue;
     ctx.fillStyle = p.charted ? '#7ef0d4' : p.hint === 'danger' ? '#ff8fa3' : p.hint === 'rich' ? '#ffc46b' : '#cfe4f5';

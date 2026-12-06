@@ -2,7 +2,7 @@
 // A parallax starfield, banded giants, ringed worlds, a ship silhouette you
 // know at a glance, and markers that always answer "where next?".
 
-import { WORLD } from './config.js';
+import { WORLD, SURVEY } from './config.js';
 import { mulberry32, range } from './random.js';
 import { pingRadius } from './scanner.js';
 import { drawParticles } from './particles.js';
@@ -500,6 +500,42 @@ function drawEdgeMarker(ctx, cam, ship, target, label, color, w, h) {
   ctx.fillText(label + ' · ' + dist, ex, ey + 22);
 }
 
+function drawComet(ctx, comet, cam, time) {
+  const x = comet.x - cam.x, y = comet.y - cam.y;
+  const sp = Math.hypot(comet.vx, comet.vy) || 1;
+  const tx = comet.x - (comet.vx / sp) * 190 - cam.x, ty = comet.y - (comet.vy / sp) * 190 - cam.y;
+  const tail = ctx.createLinearGradient(x, y, tx, ty);
+  tail.addColorStop(0, 'rgba(191,233,255,0.85)');
+  tail.addColorStop(1, 'rgba(191,233,255,0)');
+  ctx.strokeStyle = tail;
+  ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+  ctx.lineWidth = 2;
+  for (const off of [-14, 14]) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(tx + off * (-comet.vy / sp), ty + off * (comet.vx / sp));
+    ctx.stroke();
+  }
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, 26);
+  glow.addColorStop(0, 'rgba(255,255,255,0.95)');
+  glow.addColorStop(0.4, 'rgba(191,233,255,0.55)');
+  glow.addColorStop(1, 'rgba(191,233,255,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+  if (comet.progress > 0) {
+    ctx.strokeStyle = 'rgba(255,196,107,0.95)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x, y, 34, -Math.PI / 2, -Math.PI / 2 + comet.progress * Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#bfe9ff';
+  ctx.font = '800 12px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('COMET — SURVEY IT', x, y - 34);
+}
+
 export function drawScene(ctx, state, w, h) {
   const { sector, ship, time, scanner, survey, particles, stars, weather, marker, inRadiation } = state;
   // Impacts shake the glass for a heartbeat; everything else stays put.
@@ -567,15 +603,29 @@ export function drawScene(ctx, state, w, h) {
     ctx.arc(x, y, p.radius, -Math.PI / 2, -Math.PI / 2 + survey.progress * Math.PI * 2);
     ctx.closePath(); ctx.fill();
     ctx.restore();
-    ctx.strokeStyle = survey.stalled ? 'rgba(255,143,163,0.9)' : 'rgba(126,240,212,0.95)';
+    ctx.strokeStyle = survey.stalled ? 'rgba(255,143,163,0.9)' : survey.aligned ? 'rgba(255,196,107,0.98)' : 'rgba(126,240,212,0.95)';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(x, y, p.radius + 40, -Math.PI / 2, -Math.PI / 2 + survey.progress * Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
+    // The perfect line: a gold arc travelling the ring. Your ship's tick
+    // shows where you sit on it; gold on gold means the chart flies.
+    ctx.strokeStyle = survey.aligned ? 'rgba(255,196,107,0.95)' : 'rgba(255,196,107,0.45)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(x, y, p.radius + 40, survey.sweetAngle - SURVEY.sweetArc, survey.sweetAngle + SURVEY.sweetArc);
+    ctx.stroke();
+    const shipAngle = Math.atan2(ship.y - p.y, ship.x - p.x);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(shipAngle) * (p.radius + 32), y + Math.sin(shipAngle) * (p.radius + 32));
+    ctx.lineTo(x + Math.cos(shipAngle) * (p.radius + 48), y + Math.sin(shipAngle) * (p.radius + 48));
+    ctx.stroke();
+    ctx.fillStyle = survey.aligned && !survey.stalled ? '#ffc46b' : '#ffffff';
     ctx.font = '800 13px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(survey.stalled ? 'TOO FAST — SLOW DOWN' : 'SURVEYING ' + p.name.toUpperCase() + '…', x, y + p.radius + 62);
+    ctx.fillText(survey.stalled ? 'TOO FAST — SLOW DOWN' : survey.aligned ? 'PERFECT LINE — HOLD IT' : 'SURVEYING ' + p.name.toUpperCase() + '…', x, y + p.radius + 62);
   }
 
   // Scan ping: a main ring and its echo, rolling out together.
@@ -594,6 +644,8 @@ export function drawScene(ctx, state, w, h) {
     ctx.stroke();
   }
 
+  if (state.comet && state.comet.active) drawComet(ctx, state.comet, cam, time);
+
   drawParticles(ctx, particles, cam);
   drawShip(ctx, ship, cam, time);
 
@@ -607,10 +659,24 @@ export function drawScene(ctx, state, w, h) {
   const cTarget = contractTarget(state.contract, state);
   if (cTarget) drawEdgeMarker(ctx, cam, ship, cTarget, cTarget.label, '#ffb3d9', w, h);
   if (sector.beacon.known || charted >= state.goal) drawEdgeMarker(ctx, cam, ship, sector.beacon, 'HEART BEACON', '#ffc46b', w, h);
+  if (state.comet && state.comet.active) drawEdgeMarker(ctx, cam, ship, state.comet, 'COMET', '#bfe9ff', w, h);
 
   if (weather.stormLeft > 0) {
     ctx.fillStyle = 'rgba(255,170,80,0.07)';
     ctx.fillRect(0, 0, w, h);
+    // Charged wind made visible: streaks racing along the push.
+    ctx.strokeStyle = 'rgba(255,196,107,0.35)';
+    ctx.lineWidth = 2;
+    const pa = weather.pushAngle || 0;
+    for (let i = 0; i < 36; i++) {
+      const speed = 240 + (i % 5) * 60;
+      const sx = ((i * 173 + time * speed) % (w + 120)) - 60;
+      const sy = (i * 97 + Math.sin(i * 7.3) * 30) % h;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - Math.cos(pa) * 30, sy - Math.sin(pa) * 30);
+      ctx.stroke();
+    }
     ctx.strokeStyle = 'rgba(255,200,120,0.35)';
     ctx.lineWidth = 1.5;
     for (let i = 0; i < 26; i++) {

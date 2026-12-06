@@ -9,6 +9,8 @@
 //   contracts.js       station work that bends your route
 //   constellations.js  charted worlds drawn as named figures on the chart
 //   hazards.js         asteroid fields, radiation nebulae, solar storms
+//   comet.js           the once-a-charter comet that will not wait
+//   tutorial.js        first-flight coaching that retires itself
 //   particles.js       exhaust, bursts, discovery pulses
 //   render.js          planets, stations, beacon, edge markers
 //   hud.js             resources, objective, ship's log, minimap
@@ -28,6 +30,7 @@ import { createParticles, spawnExhaust, spawnBurst, spawnPulse, spawnSurveySpark
 import { createCamera, updateCamera, buildStarfield, drawScene } from './render.js';
 import { createChart, recordCharting, constellationProgress, triangulateHiddenWorld } from './constellations.js';
 import { createTutorial, tutorialHint } from './tutorial.js';
+import { createComet, stepComet } from './comet.js';
 import { grabHud, updateHud, setObjective, logEntry, showPrompt, showToast, drawMinimap, formatClock } from './hud.js';
 import { createAudio } from './audio.js';
 
@@ -82,6 +85,7 @@ function newGame(seed, charter = selectedCharter) {
     dockedAt: null,
     dockedOnce: false,
     tutorial: createTutorial(),
+    comet: createComet(seededRng(seed, 77)),
     contract: null,
     streak: 0,
     flowOn: false,
@@ -128,7 +132,13 @@ function endCharter(won, headline, lede) {
     stat(game.data, 'DATA CORES') +
     stat(game.isotopes, 'ISOTOPES') +
     stat(score, 'CHARTER SCORE');
+  if (won) {
+    spawnPulse(game.particles, game.sector.beacon.x, game.sector.beacon.y, 45, 900);
+    spawnPulse(game.particles, game.sector.beacon.x, game.sector.beacon.y, 45, 520);
+    spawnBurst(game.particles, game.sector.beacon.x, game.sector.beacon.y, 45, 60);
+  }
   const grade = gradeFor(score, game.goal, won);
+  if (grade.letter === 'S' || grade.letter === 'A') audio.fanfare();
   const prevBest = loadBest(game.charter.id);
   const newBest = score > prevBest;
   if (newBest) saveBest(game.charter.id, score);
@@ -211,6 +221,7 @@ function applyDiscovery(d) {
     game.shake = Math.max(game.shake, 3);
   }
   audio.discovery();
+  if (d.perfect) audio.perfectSurvey();
   spawnBurst(game.particles, d.planet.x, d.planet.y, d.planet.hue, 42);
   spawnPulse(game.particles, d.planet.x, d.planet.y, d.planet.hue, d.planet.radius + 8);
   d.planet.flashAt = game.time;
@@ -227,7 +238,7 @@ function applyDiscovery(d) {
     logEntry(hud, '<b>Constellation complete:</b> ' + figure.name + ' (+' + figure.bonus + ' data).' +
       (found ? ' Triangulation marks <b>' + found.name + '</b> on your chart.' : ''), 'good', clockText());
   }
-  const gains = ['+' + (d.data + flowBonus) + ' data' + (flowBonus ? ' (Flow +' + flowBonus + ')' : '')];
+  const gains = ['+' + (d.data + flowBonus) + ' data' + (flowBonus ? ' (Flow +' + flowBonus + ')' : '') + (d.perfect ? ' · PERFECT' : '')];
   if (d.salvage) gains.push('+' + d.salvage + ' salvage');
   if (d.isotopes) gains.push('+' + d.isotopes + ' isotope');
   showToast(hud, figure ? 'CONSTELLATION COMPLETE · ' + game.charted + ' OF ' + game.goal : 'WORLD CHARTED · ' + game.charted + ' OF ' + game.goal, d.title, d.body + ' ' + gains.join(' · ') + '.' + figureLine);
@@ -426,6 +437,12 @@ function stepGame(dt) {
     if (ev === 'storm-warning') { showToast(hud, 'SOLAR WEATHER', 'Storm front approaching', 'Charged wind will shove your ship sideways for a while. Short burns, steady hand.'); logEntry(hud, '<b>Solar storm</b> inbound — expect a sideways shove.', 'warn', clockText()); audio.alarm(); }
     if (ev === 'storm-over') logEntry(hud, 'The storm passes. The stars are still there.', '', clockText());
   }
+  const cometEvents = stepComet(game.comet, game, dt);
+  for (const ev of cometEvents) {
+    if (ev === 'comet-spawn') { audio.comet(); showToast(hud, 'COMET INBOUND', 'A comet crosses the sector', 'It will not wait. Catch it, hold station beside it for three seconds, and its tail gives up isotopes no planet sells.'); logEntry(hud, '<b>Comet</b> crossing the sector — marked on your chart. It will not wait.', 'good', clockText()); }
+    if (ev === 'comet-gone') logEntry(hud, 'The comet leaves the sector, unsurveyed. The log mourns it briefly.', '', clockText());
+    if (ev === 'comet-done') { game.isotopes += 6; game.data += 40; audio.cometDone(); spawnBurst(game.particles, game.comet.x, game.comet.y, 200, 40); showToast(hud, 'COMET SURVEYED', 'The tail gives up its cores', 'Six stable isotopes and +40 data from a tail older than the sector charts. The office will want this story twice.'); logEntry(hud, '<b>Comet surveyed</b> — +6 isotopes, +40 data.', 'good', clockText()); }
+  }
   game.inRadiation = applyHazards(game.ship, game.sector, game.weather, dt, events);
   for (const ev of events) {
     if (ev.type === 'asteroid-hit') { audio.hit(); game.shake = Math.max(game.shake, 7); spawnBurst(game.particles, ev.x, ev.y, 30, 14); logEntry(hud, 'Asteroid strike — hull at <b>' + Math.round(game.ship.hull) + '</b>. Slow down in the fields.', 'warn', clockText()); }
@@ -536,6 +553,9 @@ function stageShot(kind) {
     g.scanner.pingAge = 0.22;
     g.ship.thrusting = true; g.ship.boosting = true;
     for (let i = 0; i < 26; i++) spawnExhaust(g.particles, g.ship, 0.05);
+    g.comet.spawned = true; g.comet.active = true;
+    g.comet.x = hero.x - 290; g.comet.y = hero.y - 95;
+    g.comet.vx = 46; g.comet.vy = 20;
     g.marker = { x: neighbour.x, y: neighbour.y };
     seedLog([
       ['<b>Constellation complete:</b> The Lantern (+40 data). Triangulation marks <b>' + neighbour.name + '</b> rich, to the east.', 'good'],
@@ -741,7 +761,13 @@ function frame(now) {
     }
     if (shotMode === 'cover' && game.scanner.pingAge > 1.4) { game.scanner.cooldown = 0; fireScan(game.scanner, game.ship, game.sector); }
     if (shotMode === 'cover' && game.shotHero) game.shotHero.flashAt = game.time - 0.3;
-    if (shotMode === 'survey' && game.survey.target) { game.survey.progress = 0.66; game.survey.stalled = false; spawnSurveySparks(game.particles, game.ship, game.survey.target); }
+    if (shotMode === 'survey' && game.survey.target) {
+      game.survey.progress = 0.66; game.survey.stalled = false;
+      game.survey.frozen = true;
+      game.survey.sweetAngle = Math.atan2(game.ship.y - game.survey.target.y, game.ship.x - game.survey.target.x);
+      game.survey.aligned = true;
+      spawnSurveySparks(game.particles, game.ship, game.survey.target);
+    }
   }
 
   drawScene(ctx, game, canvas.width, canvas.height);

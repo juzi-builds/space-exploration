@@ -8,7 +8,12 @@ import { WORLD_KINDS, compassWord } from './sector.js';
 import { shipSpeed } from './ship.js';
 
 export function createSurvey() {
-  return { target: null, progress: 0, stalled: false };
+  return { target: null, progress: 0, stalled: false, sweetAngle: 0, aligned: false, alignTime: 0, totalTime: 0, frozen: false };
+}
+
+function angleGap(a, b) {
+  let d = Math.abs(a - b) % (Math.PI * 2);
+  return d > Math.PI ? Math.PI * 2 - d : d;
 }
 
 export function surveyCandidate(ship, sector) {
@@ -31,14 +36,28 @@ export function surveySecondsFor(planet) {
 // Advances the ring; returns a discovery object the moment a chart completes.
 export function stepSurvey(survey, ship, sector, dt, rng) {
   const target = surveyCandidate(ship, sector);
-  if (!target) { survey.target = null; survey.progress = 0; survey.stalled = false; return null; }
-  if (survey.target !== target) { survey.target = target; survey.progress = 0; }
+  if (!target) { survey.target = null; survey.progress = 0; survey.stalled = false; survey.aligned = false; return null; }
+  if (survey.target !== target) {
+    survey.target = target; survey.progress = 0;
+    survey.sweetAngle = rng() * Math.PI * 2; survey.alignTime = 0; survey.totalTime = 0;
+  }
+  // The perfect line: a gold arc travelling the ring. Hold your ship on it
+  // and the chart fills faster; hold it most of the way and the survey is
+  // PERFECT, worth bonus data. Chasing it is a small, constant decision.
+  if (!survey.frozen) survey.sweetAngle += dt * SURVEY.sweetSpeed;
+  const shipAngle = Math.atan2(ship.y - target.y, ship.x - target.x);
+  survey.aligned = angleGap(shipAngle, survey.sweetAngle) < SURVEY.sweetArc;
   survey.stalled = shipSpeed(ship) > SURVEY.driftTolerance;
-  if (!survey.stalled) survey.progress += dt / surveySecondsFor(target);
+  if (!survey.stalled) {
+    survey.totalTime += dt;
+    if (survey.aligned) survey.alignTime += dt;
+    survey.progress += (dt / surveySecondsFor(target)) * (survey.aligned ? SURVEY.sweetBoost : 1);
+  }
   if (survey.progress >= 1) {
     survey.progress = 0;
     survey.target = null;
-    return completeSurvey(target, sector, rng, ship);
+    const perfect = survey.totalTime > 0 && survey.alignTime / survey.totalTime >= SURVEY.perfectRatio;
+    return completeSurvey(target, sector, rng, ship, perfect);
   }
   return null;
 }
@@ -84,7 +103,7 @@ function secretFor(planet, sector, rng) {
   return { type: 'salvage', amount: Math.round(range(rng, 18, 34)), text: 'An old probe, intact, tumbles in low orbit. Its parts are worth good salvage.' };
 }
 
-export function completeSurvey(planet, sector, rng, ship) {
+export function completeSurvey(planet, sector, rng, ship, perfect) {
   planet.charted = true;
   planet.known = true;
   let data = dataFor(planet, rng);
@@ -102,10 +121,12 @@ export function completeSurvey(planet, sector, rng, ship) {
     note = 'Ember glare singes the hull (' + hullDelta + '), but the cores are isotope-rich.';
   }
   if (planet.danger) { data = Math.round(data * 1.3); note = (note ? note + ' ' : '') + 'A dangerous world, charted anyway — the office pays extra for nerve.'; }
+  if (perfect) { data = Math.round(data * SURVEY.perfectBonus); note = (note ? note + ' ' : '') + 'A perfect survey — the beam never left the line. Bonus data.'; }
   const secret = secretFor(planet, sector, rng);
   const kind = WORLD_KINDS[planet.kind];
   return {
     planet,
+    perfect: !!perfect,
     data,
     salvage: salvage + (secret.type === 'salvage' ? secret.amount : 0),
     isotopes: isotopes + (secret.type === 'isotopes' ? secret.amount : 0),

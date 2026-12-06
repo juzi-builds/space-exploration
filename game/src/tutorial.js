@@ -36,7 +36,7 @@ export function tutorialHint(game) {
   }
   if (t.step === 'survey') {
     if (game.charted >= 1) t.step = 'spend';
-    else return 'Ease into the survey ring and keep your speed low — the survey fills on its own.';
+    else return 'Ease into the survey ring, keep your speed low, and chase the gold arc — holding the perfect line surveys faster and pays bonus data.';
   }
   if (t.step === 'spend') {
     if (game.dockedOnce || game.charted >= 3) t.step = 'flow';
