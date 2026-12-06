@@ -538,24 +538,24 @@ function stageShot(kind) {
     // Compose the frame: four charted worlds complete The Lantern across it,
     // the next target waits at the right, a station below the toast's reach.
     const used = [hero];
-    const velara = place(spare(used), hero.x - 385, hero.y + 255, 42); used.push(velara);
+    const velara = place(spare(used), hero.x - 320, hero.y + 255, 42); used.push(velara);
     const midWorld = place(spare(used), hero.x + 150, hero.y + 320, 36); used.push(midWorld);
     const farStar = place(spare(used), hero.x - 300, hero.y - 172, 34); used.push(farStar);
     const neighbour = place(spare(used), hero.x + 425, hero.y + 30, 46); neighbour.richness = 1.8; neighbour.hint = 'rich'; used.push(neighbour);
     const station = g.sector.stations[0];
     station.x = hero.x - 90; station.y = hero.y + 395; station.known = true;
     g.ship.fuel = 64; g.ship.hull = 88;
-    pin(hero.x + 235, hero.y + 105, -125, -62, -2.68);
+    pin(hero.x + 170, hero.y + 70, 140, -22, -0.16);
     g.data = 452; g.salvage = 86; g.isotopes = 3; g.timeLeft = 312;
     chartSome(4, [farStar, velara, midWorld, hero]);
     g.shotHero = hero;
     fireScan(g.scanner, g.ship, g.sector);
-    g.scanner.pingAge = 0.22;
+    g.scanner.pingAge = 0.12;
     g.ship.thrusting = true; g.ship.boosting = true;
-    for (let i = 0; i < 26; i++) spawnExhaust(g.particles, g.ship, 0.05);
+    for (let i = 0; i < 44; i++) spawnExhaust(g.particles, g.ship, 0.05);
     g.comet.spawned = true; g.comet.active = true;
-    g.comet.x = hero.x - 290; g.comet.y = hero.y - 95;
-    g.comet.vx = 46; g.comet.vy = 20;
+    g.comet.x = hero.x - 240; g.comet.y = hero.y + 190;
+    g.comet.vx = 40; g.comet.vy = -24;
     g.marker = { x: neighbour.x, y: neighbour.y };
     seedLog([
       ['<b>Constellation complete:</b> The Lantern (+40 data). Triangulation marks <b>' + neighbour.name + '</b> rich, to the east.', 'good'],
@@ -618,7 +618,7 @@ function stageShot(kind) {
   } else if (kind === 'rim') {
     const field = g.sector.fields[0];
     g.ship.fuel = 29; g.ship.hull = 54;
-    pin(field.x - 120, field.y + 60, 150, -70, -0.42);
+    pin(field.x - 55, field.y + 25, 150, -70, -0.42);
     g.ship.upgrades.shield = 1;
     g.data = 940; g.salvage = 61; g.isotopes = 7; g.timeLeft = 96;
     // Eleven stars drawn, the twelfth in reach, and the beacon itself in
@@ -633,11 +633,11 @@ function stageShot(kind) {
     const anomaly = g.sector.anomalies[0];
     anomaly.known = true;
     anomaly.x = g.ship.x + 120; anomaly.y = g.ship.y + 215;
-    g.sector.beacon.x = g.ship.x + 310; g.sector.beacon.y = g.ship.y - 55;
+    g.sector.beacon.x = g.ship.x + 250; g.sector.beacon.y = g.ship.y - 40;
     g.sector.beacon.known = true;
     g.weather.stormLeft = 9; g.weather.pushAngle = 2.4;
     fireScan(g.scanner, g.ship, g.sector);
-    g.scanner.pingAge = 0.3;
+    g.scanner.pingAge = 0.15;
     seedLog([
       ['<b>Eleven worlds charted.</b> One more completes The Sextant and wakes the Heart Beacon.', 'good'],
       ['Solar storm in progress — short burns, steady hand.', 'warn'],
@@ -657,12 +657,12 @@ function stageShot(kind) {
     const figures = ['The Lantern', 'The Kestrel', 'The Sextant'];
     chosen.forEach((p, i) => { p.dataEarned = earned[i]; p.figureName = figures[Math.floor(i / 4)]; });
     g.sector.beacon.known = true;
-    pin(g.sector.beacon.x - 240, g.sector.beacon.y + 90, 60, -20, -0.3);
+    pin(g.sector.beacon.x + 400, g.sector.beacon.y + 60, -60, -20, -2.84);
     seedLog([
       ['<b>The Heart Beacon answers.</b> 12 worlds charted; the beacon is marked. Come home.', 'good'],
       ['<b>Constellation complete:</b> The Sextant (+40 data). The chart is whole.', 'good'],
     ]);
-    setObjective(hud, 'Reach the Heart Beacon — 240 away. Watch your fuel.');
+    setObjective(hud, 'Reach the Heart Beacon — 400 away. Watch your fuel.');
     endCharter(true, 'The beacon sings you home', '12 worlds charted and the Heart Beacon lit. The charter office will pay in full — and ask, politely, how you made the rim look easy.');
   }
   updateHud(hud, g);
@@ -726,7 +726,7 @@ if (shotMode) {
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // a first frame can predate `last`; never step backwards
   last = now;
 
   if (input.pausePressed) togglePause(game.state === 'playing');
@@ -759,17 +759,27 @@ function frame(now) {
       spawnExhaust(game.particles, game.ship, dt);
       updateCamera(game.cam, game.ship, canvas.width, canvas.height, 1);
     }
-    if (shotMode === 'cover' && game.scanner.pingAge > 1.4) { game.scanner.cooldown = 0; fireScan(game.scanner, game.ship, game.sector); }
+    if (shotMode === 'cover' && game.scanner.pingAge > 0.55) { game.scanner.cooldown = 0; fireScan(game.scanner, game.ship, game.sector); game.scanner.pingAge = 0.12; }
     if (shotMode === 'cover' && game.shotHero) game.shotHero.flashAt = game.time - 0.3;
+    if (shotMode === 'rim') spawnBurst(game.particles, game.ship.x + 24, game.ship.y - 8, 30, 2);
     if (shotMode === 'survey' && game.survey.target) {
       game.survey.progress = 0.66; game.survey.stalled = false;
       game.survey.frozen = true;
       game.survey.sweetAngle = Math.atan2(game.ship.y - game.survey.target.y, game.ship.x - game.survey.target.x);
       game.survey.aligned = true;
+      showPrompt(hud, 'Hold the gold line — a PERFECT survey pays bonus data');
       spawnSurveySparks(game.particles, game.ship, game.survey.target);
     }
   }
 
+  if (shotMode === 'end') {
+    const pulseTick = Math.floor(game.time * 1.6);
+    if (pulseTick !== game._pulseTick) {
+      game._pulseTick = pulseTick;
+      spawnPulse(game.particles, game.sector.beacon.x, game.sector.beacon.y, 45, 300);
+      spawnBurst(game.particles, game.sector.beacon.x, game.sector.beacon.y, 45, 10);
+    }
+  }
   drawScene(ctx, game, canvas.width, canvas.height);
   drawMinimap(minimapCtx, game);
   consumePresses(input);

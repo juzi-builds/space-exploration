@@ -48,5 +48,5 @@ export function stepScanner(scanner, dt) {
 
 export function pingRadius(scanner, ship) {
   if (scanner.pingAge > SCANNER.pingSeconds) return null;
-  return (scanner.pingAge / SCANNER.pingSeconds) * scanRange(ship);
+  return Math.max(0, (scanner.pingAge / SCANNER.pingSeconds) * scanRange(ship));
 }

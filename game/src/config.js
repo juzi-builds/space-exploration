@@ -36,10 +36,10 @@ export const SCANNER = {
 };
 
 export const SURVEY = {
-  sweetArc: 0.45,             // half-width (radians) of the survey's perfect line
-  sweetSpeed: 0.85,           // how fast the perfect line travels the ring
+  sweetArc: 0.55,             // half-width (radians) of the survey's perfect line
+  sweetSpeed: 0.65,           // how fast the perfect line travels the ring
   sweetBoost: 1.6,            // survey speed while holding the perfect line
-  perfectRatio: 0.65,         // share of the survey on the line for a PERFECT chart
+  perfectRatio: 0.6,         // share of the survey on the line for a PERFECT chart
   perfectBonus: 1.15,         // data bonus for a perfect chart
   range: 150,                 // stay inside this ring around a world
   seconds: 3.5,               // hold the ring this long to chart it

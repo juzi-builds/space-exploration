@@ -39,7 +39,10 @@ export function stepSurvey(survey, ship, sector, dt, rng) {
   if (!target) { survey.target = null; survey.progress = 0; survey.stalled = false; survey.aligned = false; return null; }
   if (survey.target !== target) {
     survey.target = target; survey.progress = 0;
-    survey.sweetAngle = rng() * Math.PI * 2; survey.alignTime = 0; survey.totalTime = 0;
+    // The line starts under your ship: the skill is holding it as it travels,
+    // not chasing it from a cold start.
+    survey.sweetAngle = Math.atan2(ship.y - target.y, ship.x - target.x);
+    survey.alignTime = 0; survey.totalTime = 0;
   }
   // The perfect line: a gold arc travelling the ring. Hold your ship on it
   // and the chart fills faster; hold it most of the way and the survey is

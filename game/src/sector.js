@@ -93,11 +93,17 @@ export function generateSector(seed) {
     anomalies.push({ id: 'a' + anomalies.length, x, y, kind: anomalyKinds[anomalies.length], known: false, resolved: false, phase: rng() * Math.PI * 2 });
   }
 
-  // Asteroid fields and radiation nebulae: the rim bites.
+  // Asteroid fields and radiation nebulae: the rim bites. Fields keep clear
+  // of survey rings, though: a rock parked in the ring makes charting a
+  // lottery, and the rim is meant to bite on the way there, not at the desk.
   for (let i = 0; i < 7; i++) {
-    const angle = rng() * Math.PI * 2;
-    const dist = range(rng, 800, WORLD.width / 2 - 400);
-    const fx = cx + Math.cos(angle) * dist, fy = cy + Math.sin(angle) * dist;
+    let fx = 0, fy = 0;
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const angle = rng() * Math.PI * 2;
+      const dist = range(rng, 800, WORLD.width / 2 - 400);
+      fx = cx + Math.cos(angle) * dist; fy = cy + Math.sin(angle) * dist;
+      if (planets.every((p) => Math.hypot(p.x - fx, p.y - fy) > p.radius + 430)) break;
+    }
     const rocks = [];
     const n = intRange(rng, 9, 16);
     for (let j = 0; j < n; j++) {
