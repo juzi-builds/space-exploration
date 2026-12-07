@@ -5,8 +5,8 @@
   --teal: #7ef0d4;
   --amber: #ffc46b;
   --rose: #ff8fa3;
-  --panel: rgba(8, 18, 34, 0.82);
-  --panel-edge: rgba(126, 240, 212, 0.35);
+  --panel: linear-gradient(160deg, rgba(16, 32, 58, 0.9), rgba(6, 14, 28, 0.88));
+  --panel-edge: rgba(255, 196, 107, 0.4);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; color: var(--ink); font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
@@ -40,10 +40,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
   display: flex; flex-direction: column; gap: 10px; pointer-events: none;
 }
 #objective-box, #log-box {
-  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 12px; padding: 11px 13px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.07);
   backdrop-filter: blur(3px);
 }
-.panel-title { font-size: 10px; letter-spacing: 3px; color: var(--teal); margin-bottom: 6px; font-weight: 700; }
+.panel-title { font-size: 10.5px; letter-spacing: 3.5px; color: var(--amber); margin-bottom: 6px; font-weight: 800; }
 #objective-text { font-size: 13.5px; line-height: 1.45; }
 #log-box { max-height: calc(100vh - 534px); min-height: 80px; display: flex; flex-direction: column; }
 #log-entries { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 2px; }

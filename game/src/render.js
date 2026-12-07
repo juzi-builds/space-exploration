@@ -42,9 +42,19 @@ function drawStarfield(ctx, layers, cam, w, h, time) {
   ctx.fillStyle = '#04060f';
   ctx.fillRect(0, 0, w, h);
   const glow = ctx.createRadialGradient(w * 0.72, h * 0.2, 60, w * 0.72, h * 0.2, 900);
-  glow.addColorStop(0, 'rgba(46, 64, 140, 0.35)');
-  glow.addColorStop(1, 'rgba(46, 64, 140, 0)');
+  glow.addColorStop(0, 'rgba(64, 84, 170, 0.42)');
+  glow.addColorStop(1, 'rgba(64, 84, 170, 0)');
   ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+  const glow2 = ctx.createRadialGradient(w * 0.12, h * 0.85, 40, w * 0.12, h * 0.85, 700);
+  glow2.addColorStop(0, 'rgba(24, 120, 110, 0.30)');
+  glow2.addColorStop(1, 'rgba(24, 120, 110, 0)');
+  ctx.fillStyle = glow2;
+  ctx.fillRect(0, 0, w, h);
+  const glow3 = ctx.createRadialGradient(w * 0.45, h * 0.55, 30, w * 0.45, h * 0.55, 520);
+  glow3.addColorStop(0, 'rgba(140, 70, 160, 0.16)');
+  glow3.addColorStop(1, 'rgba(140, 70, 160, 0)');
+  ctx.fillStyle = glow3;
   ctx.fillRect(0, 0, w, h);
   for (const layer of layers) {
     for (const s of layer.stars) {
@@ -54,8 +64,18 @@ function drawStarfield(ctx, layers, cam, w, h, time) {
       const tw = 0.55 + 0.45 * Math.sin(time * 1.7 + s.tw);
       ctx.fillStyle = s.warm ? 'rgba(255, 226, 178,' + tw + ')' : 'rgba(210, 232, 255,' + tw + ')';
       ctx.beginPath();
-      ctx.arc(x, y, s.r, 0, Math.PI * 2);
+      ctx.arc(x, y, s.r * 1.15, 0, Math.PI * 2);
       ctx.fill();
+      // The brightest stars flare: a four-point sparkle, the way eyes see them.
+      if (s.r > 1.55) {
+        const fl = s.r * 4.2 * (0.7 + 0.3 * Math.sin(time * 2.1 + s.tw * 2));
+        ctx.strokeStyle = s.warm ? 'rgba(255,226,178,' + (tw * 0.55) + ')' : 'rgba(210,232,255,' + (tw * 0.55) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x - fl, y); ctx.lineTo(x + fl, y);
+        ctx.moveTo(x, y - fl); ctx.lineTo(x, y + fl);
+        ctx.stroke();
+      }
     }
   }
 }
@@ -64,12 +84,21 @@ function drawNebula(ctx, neb, cam, time) {
   const x = neb.x - cam.x, y = neb.y - cam.y;
   const pulse = 1 + Math.sin(time * 0.4 + neb.phase) * 0.05;
   const g = ctx.createRadialGradient(x, y, 10, x, y, neb.radius * pulse);
-  g.addColorStop(0, 'hsla(' + neb.hue + ', 80%, 55%, 0.20)');
-  g.addColorStop(0.6, 'hsla(' + neb.hue + ', 80%, 45%, 0.10)');
+  g.addColorStop(0, 'hsla(' + neb.hue + ', 85%, 60%, 0.26)');
+  g.addColorStop(0.55, 'hsla(' + ((neb.hue + 40) % 360) + ', 80%, 48%, 0.14)');
   g.addColorStop(1, 'hsla(' + neb.hue + ', 80%, 45%, 0)');
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(x, y, neb.radius * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  // A brighter heart, offset, so the cloud has weather in it.
+  const hx = x + Math.cos(neb.phase) * neb.radius * 0.3, hy = y + Math.sin(neb.phase) * neb.radius * 0.3;
+  const hg = ctx.createRadialGradient(hx, hy, 4, hx, hy, neb.radius * 0.45 * pulse);
+  hg.addColorStop(0, 'hsla(' + ((neb.hue + 70) % 360) + ', 90%, 68%, 0.16)');
+  hg.addColorStop(1, 'hsla(' + neb.hue + ', 85%, 55%, 0)');
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.arc(hx, hy, neb.radius * 0.45 * pulse, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -83,8 +112,8 @@ function drawChartLines(ctx, state, cam, time) {
   for (const seg of chartSegments(state.chart)) {
     if (seg.stars.length < 2) continue;
     ctx.save();
-    ctx.strokeStyle = seg.complete ? 'rgba(255,196,107,0.75)' : 'rgba(126,240,212,0.55)';
-    ctx.lineWidth = seg.complete ? 2.4 : 1.8;
+    ctx.strokeStyle = seg.complete ? 'rgba(255,205,120,0.9)' : 'rgba(126,240,212,0.65)';
+    ctx.lineWidth = seg.complete ? 2.8 : 2;
     ctx.shadowColor = seg.complete ? 'rgba(255,196,107,0.8)' : 'rgba(126,240,212,0.7)';
     ctx.shadowBlur = 7;
     if (!seg.complete) ctx.setLineDash([7, 6]);
@@ -124,12 +153,16 @@ function drawPlanet(ctx, p, cam, time, isTarget) {
   const x = p.x - cam.x, y = p.y - cam.y, r = p.radius;
   if (x < -r * 3 || y < -r * 3 || x > ctx.canvas.width + r * 3 || y > ctx.canvas.height + r * 3) return;
 
-  // Atmosphere glow.
-  const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 1.9);
-  glow.addColorStop(0, 'hsla(' + p.hue + ', 85%, 65%, 0.28)');
+  // Atmosphere glow: a wide halo plus a tight bright limb of air.
+  const glow = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.3);
+  glow.addColorStop(0, 'hsla(' + p.hue + ', 88%, 66%, 0.36)');
+  glow.addColorStop(0.55, 'hsla(' + p.hue + ', 85%, 60%, 0.14)');
   glow.addColorStop(1, 'hsla(' + p.hue + ', 85%, 65%, 0)');
   ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.arc(x, y, r * 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, r * 2.3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'hsla(' + p.hue + ', 95%, 82%, 0.5)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(x, y, r + 2.5, 0, Math.PI * 2); ctx.stroke();
 
   // Rings behind the world.
   if (p.rings) {
@@ -144,11 +177,17 @@ function drawPlanet(ctx, p, cam, time, isTarget) {
 
   // The world itself: lit from the sector's heart.
   const body = ctx.createRadialGradient(x - r * 0.45, y - r * 0.45, r * 0.15, x, y, r * 1.05);
-  body.addColorStop(0, 'hsl(' + p.hue + ', 72%, 74%)');
-  body.addColorStop(0.55, 'hsl(' + p.hue + ', 62%, 48%)');
-  body.addColorStop(1, 'hsl(' + p.hue + ', 55%, 20%)');
+  body.addColorStop(0, 'hsl(' + p.hue + ', 78%, 80%)');
+  body.addColorStop(0.5, 'hsl(' + p.hue + ', 68%, 52%)');
+  body.addColorStop(1, 'hsl(' + p.hue + ', 58%, 22%)');
   ctx.fillStyle = body;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  // Sun glint: one hot specular kiss where the light lands.
+  const glint = ctx.createRadialGradient(x - r * 0.42, y - r * 0.44, 1, x - r * 0.42, y - r * 0.44, r * 0.34);
+  glint.addColorStop(0, 'rgba(255,255,255,0.5)');
+  glint.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glint;
+  ctx.beginPath(); ctx.arc(x - r * 0.42, y - r * 0.44, r * 0.34, 0, Math.PI * 2); ctx.fill();
 
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
@@ -261,9 +300,15 @@ function drawPlanet(ctx, p, cam, time, isTarget) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-0.32);
-    ctx.strokeStyle = 'hsla(' + p.hue + ', 65%, 84%, 0.8)';
+    ctx.strokeStyle = 'hsla(' + p.hue + ', 65%, 84%, 0.85)';
     ctx.lineWidth = r * 0.16;
+    ctx.shadowColor = 'hsla(' + p.hue + ', 80%, 75%, 0.7)';
+    ctx.shadowBlur = 10;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 1.75, r * 0.5, 0, Math.PI * -0.05, Math.PI * 0.95); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'hsla(' + ((p.hue + 30) % 360) + ', 70%, 88%, 0.55)';
+    ctx.lineWidth = r * 0.06;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.98, r * 0.57, 0, Math.PI * -0.05, Math.PI * 0.95); ctx.stroke();
     ctx.restore();
   }
 
@@ -361,6 +406,26 @@ function drawBeacon(ctx, beacon, cam, time, unlocked, goal) {
   beam.addColorStop(1, 'rgba(255,196,107,0.5)');
   ctx.fillStyle = beam;
   ctx.fillRect(x - 7, y - 260, 14, 320);
+  const halo = ctx.createRadialGradient(x, y, 4, x, y, 190);
+  halo.addColorStop(0, 'rgba(255,214,140,0.4)');
+  halo.addColorStop(0.4, 'rgba(255,196,107,0.14)');
+  halo.addColorStop(1, 'rgba(255,196,107,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(x, y, 190, 0, Math.PI * 2); ctx.fill();
+  // Slow rays, turning like a lighthouse that dreams.
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(time * 0.25);
+  ctx.strokeStyle = 'rgba(255,214,140,0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 44, Math.sin(a) * 44);
+    ctx.lineTo(Math.cos(a) * 86, Math.sin(a) * 86);
+    ctx.stroke();
+  }
+  ctx.restore();
   const pulse = 1 + Math.sin(time * 2.4) * 0.12;
   // The beacon calls in widening rings, so home is visible across the rim.
   for (let i = 0; i < 2; i++) {
@@ -452,7 +517,7 @@ export function drawShip(ctx, ship, cam, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ship.angle);
-  ctx.scale(1.38, 1.38);
+  ctx.scale(1.55, 1.55);
   if (ship.thrusting) {
     const flame = 16 + Math.sin(time * 40) * 4 + (ship.boosting ? 12 : 0);
     const fg = ctx.createLinearGradient(-12, 0, -12 - flame, 0);
@@ -462,16 +527,44 @@ export function drawShip(ctx, ship, cam, time) {
     ctx.beginPath();
     ctx.moveTo(-11, -5); ctx.lineTo(-12 - flame, 0); ctx.lineTo(-11, 5);
     ctx.closePath(); ctx.fill();
+    // White-hot core inside the flame.
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(-11, -2.2); ctx.lineTo(-12 - flame * 0.55, 0); ctx.lineTo(-11, 2.2);
+    ctx.closePath(); ctx.fill();
   }
   // Hull: a survey ship with swept wings and a glass cockpit.
-  ctx.fillStyle = '#dfe9f2';
+  const hull = ctx.createLinearGradient(0, -17, 0, 17);
+  hull.addColorStop(0, '#f4f9ff');
+  hull.addColorStop(0.5, '#d7e5f2');
+  hull.addColorStop(1, '#9fb4c9');
+  ctx.fillStyle = hull;
   ctx.beginPath();
   ctx.moveTo(20, 0); ctx.lineTo(4, -6); ctx.lineTo(-8, -17); ctx.lineTo(-13, -6); ctx.lineTo(-13, 6); ctx.lineTo(-8, 17); ctx.lineTo(4, 6);
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#7ef0d4';
+  ctx.strokeStyle = 'rgba(20,34,52,0.55)';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  // Gold survey stripe along the spine.
+  ctx.fillStyle = '#ffc46b';
+  ctx.beginPath();
+  ctx.moveTo(19, 0); ctx.lineTo(2, -2.2); ctx.lineTo(-12, -2.2); ctx.lineTo(-12, 2.2); ctx.lineTo(2, 2.2);
+  ctx.closePath(); ctx.fill();
+  // Glass cockpit with a sunlit crown.
+  const glass = ctx.createRadialGradient(9, -1.5, 0.5, 7, 0, 7);
+  glass.addColorStop(0, '#eafffa');
+  glass.addColorStop(0.5, '#7ef0d4');
+  glass.addColorStop(1, '#2a9d84');
+  ctx.fillStyle = glass;
   ctx.beginPath(); ctx.ellipse(7, 0, 6.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffc46b';
   ctx.fillRect(-13, -2.5, 5, 5);
+  // Wing-tip nav lights, blinking in turn.
+  const blink = Math.sin(time * 4) > 0;
+  ctx.fillStyle = blink ? '#ff8fa3' : 'rgba(255,143,163,0.35)';
+  ctx.beginPath(); ctx.arc(-8, -17, 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = blink ? 'rgba(126,240,212,0.35)' : '#7ef0d4';
+  ctx.beginPath(); ctx.arc(-8, 17, 1.9, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
   if (ship.upgrades.shield > 0) {
