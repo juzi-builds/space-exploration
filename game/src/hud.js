@@ -74,7 +74,27 @@ export function drawMinimap(ctx, game) {
   const sx = w / WORLD.width, sy = h / WORLD.height;
   ctx.fillStyle = 'rgba(4,10,24,0.9)';
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(126,240,212,0.25)';
+  // Chart grid + a radar sweep turning from the ship.
+  ctx.strokeStyle = 'rgba(126,240,212,0.08)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) {
+    ctx.beginPath(); ctx.moveTo((w / 6) * i, 0); ctx.lineTo((w / 6) * i, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, (h / 6) * i); ctx.lineTo(w, (h / 6) * i); ctx.stroke();
+  }
+  const swx = ship.x * sx, swy = ship.y * sy;
+  const sweepA = (Date.now() / 900) % (Math.PI * 2);
+  const sweepG = ctx.createConicGradient ? ctx.createConicGradient(sweepA, swx, swy) : null;
+  if (sweepG) {
+    sweepG.addColorStop(0, 'rgba(126,240,212,0.20)');
+    sweepG.addColorStop(0.12, 'rgba(126,240,212,0)');
+    sweepG.addColorStop(1, 'rgba(126,240,212,0)');
+    ctx.fillStyle = sweepG;
+    ctx.beginPath(); ctx.arc(swx, swy, 70, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(126,240,212,0.3)';
+  ctx.beginPath(); ctx.arc(swx, swy, 34, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(swx, swy, 62, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,196,107,0.5)';
   ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
   ctx.fillStyle = 'rgba(157,184,204,0.8)';
   ctx.font = '700 9px "Segoe UI", sans-serif';

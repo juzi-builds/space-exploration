@@ -562,7 +562,7 @@ function stageShot(kind) {
     chartSome(4, [farStar, velara, midWorld, hero]);
     g.shotHero = hero;
     fireScan(g.scanner, g.ship, g.sector);
-    g.scanner.pingAge = 0.12;
+    g.scanner.pingAge = 0.5;
     g.ship.thrusting = true; g.ship.boosting = true;
     for (let i = 0; i < 44; i++) spawnExhaust(g.particles, g.ship, 0.05);
     g.comet.spawned = true; g.comet.active = true;
@@ -788,6 +788,7 @@ function frame(now) {
       game.survey.sweetAngle = Math.atan2(game.ship.y - game.survey.target.y, game.ship.x - game.survey.target.x);
       game.survey.aligned = true;
       game.survey.totalTime = 2.2; game.survey.alignTime = 2.0;
+      game.scanner.pingAge = 0.42; game.scanner.pingX = game.ship.x; game.scanner.pingY = game.ship.y;
       showPrompt(hud, 'Hold the gold line — a PERFECT survey pays bonus data');
       spawnSurveySparks(game.particles, game.ship, game.survey.target);
     }

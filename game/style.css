@@ -42,6 +42,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04060f; col
 #objective-box, #log-box {
   background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 12px; padding: 11px 13px;
   box-shadow: 0 6px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.07);
+  position: relative;
+}
+/* Instrument corner brackets: every panel reads as ship hardware. */
+#objective-box::before, #log-box::before, #objective-box::after, #log-box::after {
+  content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none;
+}
+#objective-box::before, #log-box::before {
+  top: -1px; left: -1px; border-top: 2px solid var(--amber); border-left: 2px solid var(--amber);
+  border-top-left-radius: 12px;
+}
+#objective-box::after, #log-box::after {
+  bottom: -1px; right: -1px; border-bottom: 2px solid var(--amber); border-right: 2px solid var(--amber);
+  border-bottom-right-radius: 12px;
+}
   backdrop-filter: blur(3px);
 }
 .panel-title { font-size: 10.5px; letter-spacing: 3.5px; color: var(--amber); margin-bottom: 6px; font-weight: 800; }

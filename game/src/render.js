@@ -51,6 +51,10 @@ function drawStarfield(ctx, layers, cam, w, h, time) {
   glow2.addColorStop(1, 'rgba(24, 120, 110, 0)');
   ctx.fillStyle = glow2;
   ctx.fillRect(0, 0, w, h);
+  // A surveyor's dot-grid, whisper-faint: the chart beneath the stars.
+  ctx.fillStyle = 'rgba(126,240,212,0.05)';
+  const gx0 = (-cam.x * 0.5) % 90, gy0 = (-cam.y * 0.5) % 90;
+  for (let gx = gx0; gx < w; gx += 90) for (let gy = gy0; gy < h; gy += 90) ctx.fillRect(gx, gy, 1.6, 1.6);
   const glow3 = ctx.createRadialGradient(w * 0.45, h * 0.55, 30, w * 0.45, h * 0.55, 520);
   glow3.addColorStop(0, 'rgba(140, 70, 160, 0.16)');
   glow3.addColorStop(1, 'rgba(140, 70, 160, 0)');
@@ -321,6 +325,42 @@ function drawPlanet(ctx, p, cam, time, isTarget) {
     ctx.beginPath(); ctx.arc(mx, my, 3.5 + i, 0, Math.PI * 2); ctx.fill();
   }
 
+  // A dashed survey orbit with tick marks, turning slowly: charted space
+  // wears its instruments.
+  if (p.known || p.charted) {
+    const orbitR = r * 1.42;
+    ctx.save();
+    ctx.strokeStyle = p.charted ? 'rgba(126,240,212,0.4)' : 'rgba(160,200,235,0.3)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 7]);
+    ctx.lineDashOffset = -time * 6;
+    ctx.beginPath(); ctx.arc(x, y, orbitR, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + time * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * (orbitR - 4), y + Math.sin(a) * (orbitR - 4));
+      ctx.lineTo(x + Math.cos(a) * (orbitR + 4), y + Math.sin(a) * (orbitR + 4));
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Holo data chip: kind and promise, on a leader line off the limb.
+    const tag = p.charted ? 'CHARTED ✓' : p.hint === 'rich' ? 'RICH ◆' : p.hint === 'danger' ? 'DANGER ⚠' : p.hint === 'poor' ? 'POOR ·' : 'SURVEY ○';
+    const chip = p.kind.toUpperCase() + ' · ' + tag;
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    const tw2 = ctx.measureText(chip).width + 14;
+    const cxp = x + r * 0.78, cyp = y - r * 0.86;
+    ctx.strokeStyle = 'rgba(126,240,212,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + r * 0.6, y - r * 0.62); ctx.lineTo(cxp, cyp); ctx.lineTo(cxp + 10, cyp); ctx.stroke();
+    ctx.fillStyle = 'rgba(6,20,38,0.82)';
+    ctx.strokeStyle = p.charted ? 'rgba(126,240,212,0.7)' : 'rgba(255,196,107,0.65)';
+    ctx.beginPath(); ctx.roundRect(cxp + 10, cyp - 9, tw2, 18, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = p.charted ? '#7ef0d4' : '#ffd68c';
+    ctx.textAlign = 'left';
+    ctx.fillText(chip, cxp + 17, cyp + 3.5);
+  }
+
   // Labels: a world you know introduces itself.
   ctx.textAlign = 'center';
   if (p.charted) {
@@ -514,6 +554,28 @@ export function drawShip(ctx, ship, cam, time) {
     ctx.beginPath(); ctx.arc(x, y, 42, 0, Math.PI * 2); ctx.fill();
   }
 
+  // Holo survey ring: two counter-turning arcs and corner brackets, the
+  // ship's own instrument halo.
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = 'rgba(126,240,212,0.5)';
+  ctx.lineWidth = 1.6;
+  for (const [off, dir] of [[0, 1], [Math.PI, -1]]) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, time * 1.1 * dir + off, time * 1.1 * dir + off + 1.5);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,196,107,0.55)';
+  const B = 40, L = 10;
+  for (const [sx2, sy2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    ctx.beginPath();
+    ctx.moveTo(sx2 * B - sx2 * L, sy2 * B);
+    ctx.lineTo(sx2 * B, sy2 * B);
+    ctx.lineTo(sx2 * B, sy2 * B - sy2 * L);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ship.angle);
@@ -699,11 +761,30 @@ export function drawScene(ctx, state, w, h) {
     ctx.arc(x, y, p.radius, -Math.PI / 2, -Math.PI / 2 + survey.progress * Math.PI * 2);
     ctx.closePath(); ctx.fill();
     ctx.restore();
+    // Ticked instrument ring under the progress arc.
+    ctx.strokeStyle = 'rgba(160,210,240,0.35)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const long = i % 9 === 0;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * (p.radius + 33), y + Math.sin(a) * (p.radius + 33));
+      ctx.lineTo(x + Math.cos(a) * (p.radius + (long ? 47 : 42)), y + Math.sin(a) * (p.radius + (long ? 47 : 42)));
+      ctx.stroke();
+    }
     ctx.strokeStyle = survey.stalled ? 'rgba(255,143,163,0.9)' : survey.aligned ? 'rgba(255,196,107,0.98)' : 'rgba(126,240,212,0.95)';
     ctx.lineWidth = 5;
+    ctx.shadowColor = survey.aligned ? 'rgba(255,196,107,0.8)' : 'rgba(126,240,212,0.7)';
+    ctx.shadowBlur = 9;
     ctx.beginPath();
     ctx.arc(x, y, p.radius + 40, -Math.PI / 2, -Math.PI / 2 + survey.progress * Math.PI * 2);
     ctx.stroke();
+    ctx.shadowBlur = 0;
+    // The number the whole ring is about.
+    ctx.fillStyle = survey.aligned && !survey.stalled ? '#ffc46b' : '#eafffa';
+    ctx.font = '800 17px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(Math.floor(survey.progress * 100) + '%', x, y + p.radius + 74);
     // The perfect line: a gold arc travelling the ring on its own radius,
     // brighter than the progress ring so the eye can chase it. Hold your
     // ship on it and the survey runs hot.
@@ -749,6 +830,21 @@ export function drawScene(ctx, state, w, h) {
     ctx.beginPath();
     ctx.arc(scanner.pingX - cam.x, scanner.pingY - cam.y, pr * 0.62, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(126,240,212,' + (0.22 * fade) + ')';
+    ctx.beginPath();
+    ctx.arc(scanner.pingX - cam.x, scanner.pingY - cam.y, pr * 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    // Blips flare where the wavefront has just answered.
+    for (const p of sector.planets) {
+      if (!p.known) continue;
+      const d = Math.hypot(p.x - scanner.pingX, p.y - scanner.pingY);
+      if (d > pr || d < pr - 130) continue;
+      const bx = p.x - cam.x, by = p.y - cam.y;
+      const flare = 1 - (pr - d) / 130;
+      ctx.strokeStyle = (p.hint === 'rich' ? 'rgba(255,196,107,' : 'rgba(126,240,212,') + (0.85 * flare) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, by, p.radius + 16 + (1 - flare) * 22, 0, Math.PI * 2); ctx.stroke();
+    }
   }
 
   if (state.comet && state.comet.active) drawComet(ctx, state.comet, cam, time);
