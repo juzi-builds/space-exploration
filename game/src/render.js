@@ -452,7 +452,7 @@ export function drawShip(ctx, ship, cam, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ship.angle);
-  ctx.scale(1.24, 1.24);
+  ctx.scale(1.38, 1.38);
   if (ship.thrusting) {
     const flame = 16 + Math.sin(time * 40) * 4 + (ship.boosting ? 12 : 0);
     const fg = ctx.createLinearGradient(-12, 0, -12 - flame, 0);

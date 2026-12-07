@@ -8,6 +8,17 @@
 
 What a world is made of decides what its survey is worth: crystal worlds pay bonus data, ocean worlds give up salvage, ember worlds are isotope-rich but singe an unshielded hull, frost worlds reveal secrets more often, and dangerous worlds take longer to chart and pay extra for nerve. Stations post contracts — deliver isotopes, chart a rim world, crack an anomaly — that bend your route for bonus pay. Chart three worlds without docking and the Cartographer's Flow pays +15% data until you dock: push one more world, or play safe? And the chart itself is drawn across the dark: every four charted worlds complete a named constellation — The Lantern, The Kestrel, The Sextant, The Compass — paying bonus data and triangulating one more hidden world, so the order you choose your worlds in bends every route that follows.
 
+## Systems
+
+- **Three charters** — Sprint Survey (5:00 · 8 worlds), Standard (8:00 · 12), Grand Tour (12:00 · 16), each with S–D grades and persistent best scores
+- **Perfect-line surveys** — chase the gold arc around each survey ring: 1.6× speed on the line, PERFECT charts pay +15% data
+- **Constellation chart lines** — every 4 charted worlds complete a named figure (The Lantern, The Kestrel, The Sextant, The Compass), +40 data and a triangulated hidden world
+- **Cartographer's Flow** — chart 3 worlds without docking for +15% data until you dock: push on, or play safe?
+- **Station contracts & upgrades** — isotope deliveries, rim surveys, tank/scanner/shield/engine refits
+- **A comet that will not wait** — once a charter it crosses the sector; hold station beside it for isotopes no planet sells
+- **Hazards with teeth** — asteroid fields, radiation nebulae, solar storms with visible wind, gravity slingshots, rescue tow when stranded
+- **First-flight tutorial, Today's Sector daily seed, and an atlas end screen** listing every world you found
+
 ## Run it
 
 ```sh
@@ -21,7 +32,7 @@ Or hand the entry in the way the grader does:
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-Controls: WASD/arrows thrust, SHIFT boost, SPACE scanner ping, E survey/dock, click sets a course marker, P pauses.
+Controls: WASD/arrows thrust, SHIFT boost, SPACE scanner ping, hold the ring to survey, E dock/investigate, click (or minimap click) sets a course marker, P pauses.
 
 ---
 

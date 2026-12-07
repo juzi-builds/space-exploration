@@ -546,7 +546,7 @@ function stageShot(kind) {
 
   if (kind === 'cover') {
     const hero = g.sector.planets.find((p) => p.rings && p.richness > 1.2) || g.sector.planets[3];
-    hero.known = true; hero.hint = 'rich'; hero.radius = 82; hero.rings = true; hero.moons = 3;
+    hero.known = true; hero.hint = 'rich'; hero.radius = 100; hero.rings = true; hero.moons = 3;
     // Compose the frame: four charted worlds complete The Lantern across it,
     // the next target waits at the right, a station below the toast's reach.
     const used = [hero];
@@ -557,7 +557,7 @@ function stageShot(kind) {
     const station = g.sector.stations[0];
     station.x = hero.x - 90; station.y = hero.y + 395; station.known = true;
     g.ship.fuel = 64; g.ship.hull = 88;
-    pin(hero.x + 170, hero.y + 70, 140, -22, -0.16);
+    pin(hero.x + 185, hero.y + 55, 140, -22, -0.16);
     g.data = 452; g.salvage = 86; g.isotopes = 3; g.timeLeft = 312;
     chartSome(4, [farStar, velara, midWorld, hero]);
     g.shotHero = hero;
@@ -787,6 +787,7 @@ function frame(now) {
       game.survey.frozen = true;
       game.survey.sweetAngle = Math.atan2(game.ship.y - game.survey.target.y, game.ship.x - game.survey.target.x);
       game.survey.aligned = true;
+      game.survey.totalTime = 2.2; game.survey.alignTime = 2.0;
       showPrompt(hud, 'Hold the gold line — a PERFECT survey pays bonus data');
       spawnSurveySparks(game.particles, game.ship, game.survey.target);
     }
